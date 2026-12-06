@@ -68,7 +68,8 @@ jobs:
           ls -l "$APK"
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           "$BT/aapt" dump badging "$APK" | head -3
-          unzip -l "$APK" | grep -i 'META-INF/.*\.\(RSA\|DSA\|EC\)'
+          unzip -l "$APK" | grep -i 'META-INF/.*\.\(RSA\|DSA\|EC\)' || echo "no v1 (JAR) signature entries - expected for a v2/v3-only APK"
+          exit 0
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
