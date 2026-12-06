@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'data.dart';
 import 'figure.dart';
@@ -23,6 +26,68 @@ class _FoodTabState extends State<FoodTab> {
   String q = '';
   String aiMsg = '';
   bool busy = false;
+
+  // Full Egyptian food table (196 items) shipped as assets/foods.json - the same
+  // file the site serves from /data/foods.json.
+  String fq = '';
+  List<Map<String, dynamic>>? foods;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadFoods();
+  }
+
+  Future<void> _loadFoods() async {
+    try {
+      final raw = await rootBundle.loadString('assets/foods.json');
+      final list = (jsonDecode(raw) as List).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+      if (!mounted) return;
+      setState(() => foods = list);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => foods = const []);
+    }
+  }
+
+  List<Widget> _searchHits(Store st, Pal p) {
+    final query = fq.trim();
+    if (query.isEmpty || foods == null) return const [];
+    final ql = query.toLowerCase();
+    final hits = foods!
+        .where((f) => (f['n'] ?? '').toString().contains(query) || (f['en'] ?? '').toString().toLowerCase().contains(ql))
+        .take(20)
+        .toList();
+    if (hits.isEmpty) {
+      return [
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: T('مش لاقيها في الجدول. اكتبها تحت في "أكلة مش في القايمة؟" والمدرب يحسبها.', size: 13, c: p.mute),
+        ),
+      ];
+    }
+    return [
+      for (final f in hits)
+        InkWell(
+          onTap: () => setState(() => st.addFood((f['n'] ?? '').toString(), num_(f['k']), num_(f['p']))),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  T((f['n'] ?? '').toString(), size: 15),
+                  T((f['u'] ?? '').toString(), size: 12, c: p.mute),
+                ]),
+              ),
+              T('${fmt(num_(f['k']))} سعرة · ${fmt(num_(f['p']))} جم', size: 14, w: FontWeight.w600),
+              const SizedBox(width: 10),
+              T('+', size: 22, c: p.mute),
+            ]),
+          ),
+        ),
+      const Divider1(),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -96,6 +161,20 @@ class _FoodTabState extends State<FoodTab> {
                   if (r + 1 < FQ.length) _quickItem(context, st, FQ[r + 1]) else const Spacer(),
                 ]),
               ),
+            const SizedBox(height: 16),
+            TC('دوّر على أكلة', size: 18, w: FontWeight.w800),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 8),
+              child: T(
+                foods == null
+                    ? 'بتحمّل جدول الأكل…'
+                    : '${fmt(foods!.length.toDouble())} أكلة مصرية بالسعرات والبروتين. اكتب اسم الأكلة واختار من النتايج.',
+                size: 13,
+                c: p.mute,
+              ),
+            ),
+            Field(fq, onChange: (v) => setState(() => fq = v), placeholder: 'كشري، فول، صدور فراخ، بسبوسة…'),
+            ..._searchHits(st, p),
             const SizedBox(height: 4),
             Panel(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
