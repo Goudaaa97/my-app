@@ -565,6 +565,68 @@ class Store extends ChangeNotifier {
     if (before < pt && foodToday().fold(0.0, (s, x) => s + num_(x['p'])) >= pt) cheer('food');
   }
 
+  // ---------------- RIR ----------------
+  void setRir(Map<String, dynamic> ex, int v) {
+    ex['rir'] = ((ex['rir'] as num?)?.toInt() ?? -1) == v ? null : v;
+    persist('c');
+    bump();
+  }
+
+  // ---------------- weekly quest ----------------
+  /// One rotating mission per week (Saturday-based), same five kinds as the site.
+  Map<String, dynamic> quest() {
+    final now = DateTime.now();
+    final back = (now.weekday + 1) % 7; // Saturday starts the week
+    final s0 = now.subtract(Duration(days: back));
+    final start = DateTime(s0.year, s0.month, s0.day);
+    final startMs = start.millisecondsSinceEpoch;
+    final wk = (startMs / (7 * 86400000)).floor();
+    const ids = ['train', 'food', 'sets', 'protein', 'weigh'];
+    final id = ids[wk.abs() % ids.length];
+    var need = 3;
+    var done = 0;
+    var label = '';
+    switch (id) {
+      case 'train':
+        need = math.max(2, nSess());
+        done = ses.where((s) => ((s['at'] as num?)?.toInt() ?? 0) >= startMs).length;
+        label = 'اتمرّن ${fmt(need.toDouble())} أيام الأسبوع ده';
+        break;
+      case 'food':
+        need = 4;
+        for (var i = 0; i < 7; i++) {
+          if (((food[todayKey(-i)] as List?) ?? const []).isNotEmpty) done++;
+        }
+        label = 'سجّل أكل ${fmt(need.toDouble())} أيام الأسبوع ده';
+        break;
+      case 'sets':
+        need = 20;
+        for (final s in ses) {
+          if (((s['at'] as num?)?.toInt() ?? 0) < startMs) continue;
+          for (final e in ((s['ex'] as List?) ?? []).whereType<Map>()) {
+            done += ((e['sets'] as List?) ?? const []).whereType<Map>().where((t) => num_(t['r']) > 0).length;
+          }
+        }
+        label = 'اعمل ${fmt(need.toDouble())} مجموعة الأسبوع ده';
+        break;
+      case 'protein':
+        need = 4;
+        for (var i = 0; i < 7; i++) {
+          final pp = (((food[todayKey(-i)] as List?) ?? const [])).whereType<Map>().fold(0.0, (a, x) => a + num_(x['p']));
+          if (pp >= calc(P).p) done++;
+        }
+        label = 'وصل البروتين ${fmt(need.toDouble())} أيام';
+        break;
+      default:
+        need = 3;
+        final since = todayKey(-6);
+        done = ((P['weights'] as List?) ?? const []).whereType<Map>().where((x) => (x['d'] ?? '').toString().compareTo(since) >= 0).length;
+        label = 'سجّل وزنك ${fmt(need.toDouble())} مرات';
+    }
+    final v = done > need ? need : done;
+    return {'id': id, 'label': label, 'need': need, 'done': v, 'ok': v >= need};
+  }
+
   // ---------------- records & streak ----------------
   double _numOf(Object? v) => num_(v.toString().replaceAll(RegExp(r'[^0-9.]'), ''));
 
@@ -697,7 +759,7 @@ class Store extends ChangeNotifier {
                 final w = (s['w'] ?? '').toString();
                 final r = (s['r'] ?? '').toString();
                 return '${w.isEmpty ? '?' : w}×${r.isEmpty ? '-' : r}${(s['d'] as num?)?.toInt() == 1 ? '✓' : ''}';
-              }).join(', ');
+              }).join(', ') + ((e['rir'] as num?) == null ? '' : ' · المجهود (RIR): ${e['rir']}');
         }).join('\n');
     final cd = c['cardio'] as Map;
     final hist = ses.take(5).map((s) {

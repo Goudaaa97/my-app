@@ -154,6 +154,29 @@ class _TodayTabState extends State<TodayTab> {
                 c: p.mute,
               ),
               const SizedBox(height: 12),
+              Builder(builder: (_) {
+                final q = st.quest();
+                final need = (q['need'] as int).toDouble();
+                final got = (q['done'] as int).toDouble();
+                return Panel(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      Expanded(child: TC('🎯 مهمة الأسبوع', size: 18, w: FontWeight.w800)),
+                      T('${fmt(got)} / ${fmt(need)}', size: 15, w: FontWeight.w700),
+                    ]),
+                    const SizedBox(height: 4),
+                    T(q['label'] as String, size: 14, c: p.mute),
+                    const SizedBox(height: 6),
+                    Meter(need <= 0 ? 0 : (got / need).clamp(0.0, 1.0), Yel),
+                    if (q['ok'] == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: T('خلصتها ✓', size: 13, w: FontWeight.w700, c: Grn),
+                      ),
+                  ]),
+                );
+              }),
+              const SizedBox(height: 12),
               ClipRRect(
                 borderRadius: BorderRadius.circular(16),
                 child: Container(
@@ -341,6 +364,17 @@ class _TodayTabState extends State<TodayTab> {
             ),
           ),
           ...List.generate(sets.length, (j) => _setRow(context, st, e, sets[j], j, ee, g)),
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              T('المجهود في آخر مجموعة (RIR):', size: 13, c: p.mute),
+              const SizedBox(height: 4),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final o in const <List<Object>>[[0, 'فشلت'], [1, '1 احتياطي'], [2, '2 احتياطي'], [3, '3+ احتياطي']])
+                  ChipBtn(o[1] as String, on: ((e['rir'] as num?)?.toInt() ?? -1) == (o[0] as int), onClick: () => setState(() => st.setRir(e, o[0] as int))),
+              ]),
+            ]),
+          ),
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: Row(children: [
