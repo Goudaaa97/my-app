@@ -1,0 +1,43 @@
+رفيق الحديد — نسخة Flutter (v0.11)
+==================================
+
+المحتوى:
+- lib/            كود التطبيق كامل (نفس شاشات ووظايف نسخة Kotlin v0.11)
+- assets/         site.json, en.json, alts.json, الأصوات (cheer), الخطوط (Cairo + Plex)
+- android/        إعدادات أندرويد (manifest, أيقونات, شاشة بداية)
+- test/           32 اختبار كلهم ناجحين
+- FEATURES.md     شيك ليست ميزات v0.11: موجود / لسه
+- parity.md       تفاصيل المطابقة مع النسخة الأصلية
+- BUILD.md        خطوات البناء + ملف GitHub Actions
+
+البناء:
+1) نزّل Flutter 3.50.x (stable) و JDK 17.
+2) flutter pub get
+3) للتجربة السريعة: flutter run
+4) لإصدار APK:
+   flutter build apk --release --target-platform android-arm64 --split-per-abi
+   (الملف: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk)
+
+التوقيع (مهم للتحديث فوق النسخة القديمة):
+- نفس الـ keystore القديم (debug.keystore الموجود في فولدر التسليم السابق) لازم يتحدد في android/key.properties:
+    storeFile=/absolute/path/debug.keystore
+    storePassword=...
+    keyAlias=...
+    keyPassword=...
+- الملف ده مستثنى من الـ zip ومش موجود في أي نسخة من الكود (زي ما اتفقنا).
+- لو مفيش key.properties هيبني بـ debug key تلقائيًا.
+- لازم versionCode أعلى من النسخة اللي على الموبايل (دلوقتي 0.11.0+11).
+
+GitHub Actions:
+- الخطوات مكتوبة في BUILD.md، وملف الـ workflow نفسه لسه ما اتعملش (مستني موافقة جودا وحساب GitHub).
+
+اللي لسه محتاج تأكيد على موبايل حقيقي:
+- الإشعارات (تذكير التمرين) — الكود بيطلب إذن الإشعارات على أندرويد 13+ وبيستخدم exact alarm مع fallback لو مش مسموح.
+- صوت التشجيع أثناء الراحة.
+- شاشة القفل (lock screen) وسلوك الرجوع من الخلفية.
+- شكل الأيقونة والخطوط على أجهزة مختلفة.
+- تسجيل الدخول بـ Supabase والكوتش والدفع اليدوي.
+
+ملاحظات:
+- لا يوجد أي مفتاح أو باسورد أو keystore في الـ zip.
+- مفتاح Supabase الموجود في الكود هو الـ publishable key فقط.

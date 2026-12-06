@@ -1,0 +1,6 @@
+# Copy to android/key.properties on the build machine (never commit it).
+# storeFile is relative to the android/ folder.
+storeFile=../rafiq-release.jks
+storePassword=CHANGE_ME
+keyAlias=rafiq
+keyPassword=CHANGE_ME

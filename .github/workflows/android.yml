@@ -1,0 +1,78 @@
+name: Build release APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Flutter release APK
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      # The APK must be signed with the same certificate as the Kotlin builds
+      # (v0.6 - v0.11) so it installs over them as an update. The keystore is
+      # never committed: it comes from the KEYSTORE_B64 repository secret and is
+      # written to the default debug-keystore path that the release build uses.
+      - name: Restore signing keystore (optional)
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KEYSTORE_B64" ]; then
+            echo "::warning::KEYSTORE_B64 is not set. The APK will be signed with the runner's throwaway debug key and has to be re-signed with the real debug keystore before it can install over v0.11."
+            exit 0
+          fi
+          mkdir -p "$HOME/.android"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$HOME/.android/debug.keystore"
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey | grep -E 'Owner|SHA256'
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: flutter analyze
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: flutter test
+        run: flutter test
+
+      # One APK, arm64 only, no --split-per-abi: splitting rewrites versionCode
+      # to 1000 * abi and the update would no longer line up with v0.11 (11).
+      - name: Build release APK
+        run: flutter build apk --release --target-platform android-arm64
+
+      - name: Show APK identity
+        run: |
+          set +e
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          ls -l "$APK"
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          "$BT/aapt" dump badging "$APK" | head -3
+          unzip -l "$APK" | grep -i 'META-INF/.*\.\(RSA\|DSA\|EC\)'
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: rafiq-elhadid-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

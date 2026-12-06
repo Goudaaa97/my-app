@@ -1,0 +1,1165 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'api.dart';
+import 'data.dart';
+
+class Sug {
+  final String w;
+  final int r;
+  final String m;
+  const Sug(this.w, this.r, this.m);
+}
+
+class ChatMsg {
+  final bool me;
+  String text;
+  ChatMsg(this.me, this.text);
+}
+
+Map<String, dynamic> _deep(Map<String, dynamic> m) => jsonDecode(jsonEncode(m)) as Map<String, dynamic>;
+double num_(dynamic v) => dbl(v);
+
+class Store extends ChangeNotifier {
+  late SharedPreferences sp;
+
+  bool locked = false;
+  String warnText = '';
+  Timer? _warnTimer;
+  void warn(String t) {
+    warnText = t;
+    notifyListeners();
+    _warnTimer?.cancel();
+    _warnTimer = Timer(const Duration(milliseconds: 2500), () {
+      warnText = '';
+      notifyListeners();
+    });
+  }
+
+  final Map<String, Timer> _timers = {};
+  final Map<String, Future<void> Function()> _pending = {};
+
+  String saveState = '';
+  bool signedIn = false;
+  bool loading = false;
+  String toast = '';
+
+  Map<String, dynamic> P = {};
+  Map<String, dynamic>? cur;
+  List<Map<String, dynamic>> ses = [];
+  Map<String, List<dynamic>> food = {};
+  final List<ChatMsg> chat = [];
+  String subText = '';
+  bool coachBusy = false;
+
+  Map<String, dynamic> defaults() => {
+        'sex': 'm',
+        'age': 28,
+        'w': 85,
+        'h': 176,
+        'act': '1.375',
+        'goal': 'recomp',
+        'plan': 'ppl',
+        'idx': 0,
+        'weights': <dynamic>[],
+        'goals': <dynamic>[],
+        'ach': <dynamic>[],
+        'meals': [0, 0, 0, 0],
+      };
+
+  Future<void> init() async {
+    sp = await SharedPreferences.getInstance();
+    Lang.en = (sp.getString('lang') ?? 'ar') == 'en';
+    Api.access = sp.getString('access');
+    Api.refresh = sp.getString('refresh');
+    Api.uid = sp.getString('uid');
+    Api.onTokens = () {
+      sp.setString('access', Api.access ?? '');
+      sp.setString('refresh', Api.refresh ?? '');
+      sp.setString('uid', Api.uid ?? '');
+    };
+    P = defaults();
+    try {
+      final lp = jsonDecode(sp.getString('P') ?? '{}') as Map<String, dynamic>;
+      lp.forEach((k, v) => P[k] = v);
+      final c = sp.getString('cur');
+      cur = c == null ? null : jsonDecode(c) as Map<String, dynamic>;
+      ses = (jsonDecode(sp.getString('ses') ?? '[]') as List).cast<Map<String, dynamic>>();
+      final f = jsonDecode(sp.getString('food') ?? '{}') as Map<String, dynamic>;
+      f.forEach((k, v) => food[k] = v as List);
+    } catch (_) {}
+    ensureJobGym(P);
+    themeMode = sp.getString('theme') ?? 'dark';
+    signedIn = Api.access != null && Api.refresh != null;
+    notifyListeners();
+    if (signedIn) {
+      await loadAccount();
+    }
+    newCurIfNeeded();
+    notifyListeners();
+  }
+
+  void bump() => notifyListeners();
+  void say(String t) {
+    toast = t;
+    notifyListeners();
+  }
+
+  void saveLocal() {
+    sp.setString('P', jsonEncode(P));
+    sp.setString('cur', cur == null ? '' : jsonEncode(cur));
+    sp.setString('ses', jsonEncode(ses));
+    sp.setString('food', jsonEncode(food));
+  }
+
+  List<Day> plan() => PLANS[P['plan'] as String? ?? 'ppl'] ?? PLANS['ppl']!;
+  int nSess() => plan().length;
+  int nDays() => DAYS_N[P['plan'] as String? ?? 'ppl'] ?? 3;
+
+  // ---------------- account ----------------
+  Future<void> loadAccount() async {
+    loading = true;
+    notifyListeners();
+    try {
+      final uid = Api.uid ?? (await Api.user())['id'] as String;
+      Api.uid = uid;
+      Api.onTokens?.call();
+      final since = todayKey(-21);
+      final pr = await Api.get('profiles', 'select=data&user_id=eq.$uid');
+      final cu = await Api.get('current_session', 'select=data&user_id=eq.$uid');
+      final se = await Api.get('sessions', 'select=data&user_id=eq.$uid&order=at.desc&limit=300');
+      final fo = await Api.get('food_days', 'select=day,items&user_id=eq.$uid&day=gte.$since');
+      Map<String, dynamic>? meta;
+      try {
+        final u = await Api.user();
+        final m = u['user_metadata'];
+        if (m is Map) meta = m.cast<String, dynamic>();
+      } catch (_) {}
+      final np = defaults();
+      if (pr.isNotEmpty && pr[0] is Map) {
+        final d = (pr[0] as Map)['data'];
+        if (d is Map) d.forEach((k, v) => np[k.toString()] = v);
+      }
+      var retryP = false;
+      final up = sp.getString('unsavedP');
+      final uu = sp.getString('unsavedUid');
+      if (up != null && uu == uid) {
+        try {
+          final u = jsonDecode(up) as Map<String, dynamic>;
+          u.forEach((k, v) => np[k] = v);
+          retryP = true;
+        } catch (_) {}
+        sp.remove('unsavedP');
+        sp.remove('unsavedUid');
+        sp.remove('unsavedAt');
+      }
+      if (meta != null) {
+        final fn = (meta['full_name'] ?? '') as String;
+        if (fn.isNotEmpty && ((np['name'] ?? '') as String).isEmpty) np['name'] = fn;
+      }
+      P = np;
+      ensureJobGym(P);
+      cur = (cu.isNotEmpty && cu[0] is Map) ? ((cu[0] as Map)['data'] as Map?)?.cast<String, dynamic>() : null;
+      ses = se.whereType<Map>().map((e) => (e['data'] as Map).cast<String, dynamic>()).toList();
+      food = {};
+      for (final r in fo.whereType<Map>()) {
+        food[r['day'] as String] = (r['items'] as List?) ?? [];
+      }
+      newCurIfNeeded();
+      saveLocal();
+      signedIn = true;
+      if (retryP) persist('p');
+      maybeOnboard();
+    } on ApiError catch (e) {
+      if (e.status == 401 || e.status == 403) {
+        await signOut();
+        say('الجلسة خلصت، ادخل تاني.');
+      } else {
+        say('مقدرتش أحمّل بياناتك، اتأكد من النت.');
+      }
+    } catch (_) {
+      say('مقدرتش أحمّل بياناتك، اتأكد من النت.');
+    }
+    loading = false;
+    notifyListeners();
+  }
+
+  Future<void> signIn(String email, String pass) async {
+    loading = true;
+    notifyListeners();
+    try {
+      await Api.signIn(email.trim(), pass);
+      await loadAccount();
+    } on ApiError catch (e) {
+      say(e.status == 400 ? 'الإيميل أو الباسورد غلط.' : 'حصلت مشكلة في الدخول، جرّب تاني.');
+    } catch (_) {
+      say('اتأكد من النت وجرّب تاني.');
+    }
+    loading = false;
+    notifyListeners();
+  }
+
+  Future<void> signUp(String email, String pass, String name, String phone, String birth) async {
+    loading = true;
+    notifyListeners();
+    try {
+      final now = await Api.signUp(email.trim(), pass, name.trim(), phone.trim(), birth.trim());
+      if (now) {
+        await loadAccount();
+      } else {
+        say('اتعمل الحساب. افتح الإيميل وأكّد، وبعدين ادخل.');
+      }
+    } on ApiError catch (e) {
+      final m = e.json?['msg'] as String?;
+      say((m == null || m.isEmpty) ? 'ما قدرتش أعمل الحساب. جرّب إيميل أو باسورد تاني (6 حروف على الأقل).' : m);
+    } catch (_) {
+      say('اتأكد من النت وجرّب تاني.');
+    }
+    loading = false;
+    notifyListeners();
+  }
+
+  Future<void> signOut() async {
+    await flushSaves();
+    Api.access = null;
+    Api.refresh = null;
+    Api.uid = null;
+    final th = sp.getString('theme') ?? 'dark';
+    final lg = sp.getString('lang') ?? 'ar';
+    await sp.clear();
+    sp.setString('theme', th);
+    sp.setString('lang', lg);
+    signedIn = false;
+    P = defaults();
+    cur = null;
+    ses = [];
+    food = {};
+    chat.clear();
+    saveState = '';
+    notifyListeners();
+  }
+
+  // ---------------- persistence ----------------
+  String _stamp() {
+    final c = DateTime.now();
+    return '${c.hour.toString().padLeft(2, '0')}:${c.minute.toString().padLeft(2, '0')}';
+  }
+
+  void _later(String key, int ms, Future<void> Function() f) {
+    _timers[key]?.cancel();
+    _pending[key] = f;
+    _timers[key] = Timer(Duration(milliseconds: ms), () => runSave(key));
+  }
+
+  Future<void> runSave(String key) async {
+    final f = _pending.remove(key);
+    if (f == null) return;
+    try {
+      await f();
+      if (key == 'p') {
+        sp.remove('unsavedP');
+        sp.remove('unsavedUid');
+        sp.remove('unsavedAt');
+      }
+      if (_pending.isEmpty) {
+        saveState = 'اتحفظ ✓ ${_stamp()}';
+        notifyListeners();
+      }
+    } catch (_) {
+      if (key == 'p') {
+        saveState = 'مش اتحفظ. جرّب تاني.';
+        sp.setString('unsavedP', jsonEncode(P));
+        sp.setString('unsavedUid', Api.uid ?? '');
+        sp.setInt('unsavedAt', DateTime.now().millisecondsSinceEpoch);
+        notifyListeners();
+      }
+      say('مش قادر أحفظ في حسابك. التعديل لسه على الجهاز وهنحاول تاني.');
+    }
+  }
+
+  Future<void> flushSaves() async {
+    for (final k in _pending.keys.toList()) {
+      _timers[k]?.cancel();
+      await runSave(k);
+    }
+  }
+
+  void retrySave() {
+    persist('p');
+    if (cur != null) persist('c');
+  }
+
+  void flushNow() => flushSaves();
+
+  void persist(String what) {
+    saveLocal();
+    final uid = Api.uid;
+    if (!signedIn || uid == null) {
+      notifyListeners();
+      return;
+    }
+    saveState = 'بيتحفظ…';
+    notifyListeners();
+    if (what == 'p') {
+      final d = _deep(P);
+      _later('p', 700, () => Api.upsert('profiles', {
+            'user_id': uid,
+            'data': d,
+            'updated_at': DateTime.now().toUtc().toIso8601String(),
+          }, 'user_id'));
+    } else if (what == 'c') {
+      final c = cur;
+      final d = c == null ? null : _deep(c);
+      _later('c', 900, () => d == null ? Api.delete('current_session', 'user_id=eq.$uid') : Api.upsert('current_session', {'user_id': uid, 'data': d}, 'user_id'));
+    } else if (what.startsWith('f:')) {
+      final day = what.substring(2);
+      final items = food[day] ?? [];
+      _later('f$day', 500, () => Api.upsert('food_days', {'user_id': uid, 'day': day, 'items': items}, 'user_id,day'));
+    }
+  }
+
+  // ---------------- training ----------------
+  List<Map<String, dynamic>> lastOf(String en) {
+    final out = <Map<String, dynamic>>[];
+    for (final s in ses) {
+      final exs = (s['ex'] as List?) ?? [];
+      for (final e in exs.whereType<Map>()) {
+        if (e['en'] == en && ((e['sets'] as List?) ?? []).whereType<Map>().any((t) => num_(t['r']) > 0)) {
+          out.add(e.cast<String, dynamic>());
+          break;
+        }
+      }
+      if (out.length == 2) break;
+    }
+    return out;
+  }
+
+  String nameOf(String k, int alt) => alt > 0 ? E[k]!.alts[alt - 1] : E[k]!.en;
+  String arOf(String k, int alt) => alt > 0 ? E[k]!.alts[alt - 1] : E[k]!.ar;
+
+  String _wtxt(double d) => d % 1 == 0 ? d.toInt().toString() : d.toString();
+
+  Sug suggest(String k, int alt) {
+    final e = E[k]!;
+    final t = e.t;
+    final rg = range(P['goal'] as String? ?? 'recomp', t);
+    final lo = rg[0], hi = rg[1];
+    final inc = t == 'c' ? 2.5 : 1.0;
+    final L = lastOf(nameOf(k, alt));
+    if (t == 'k') {
+      if (L.isEmpty) return Sug('', lo, 'ابدأ بـ $lo ثانية وزوّد 5 ثواني كل مرة.');
+      final b = ((L[0]['sets'] as List?) ?? []).whereType<Map>().map((x) => num_(x['r']).toInt()).fold(0, math.max);
+      return Sug('', b + 5, 'المرة اللي فاتت $b ثانية. النهارده ${b + 5}.');
+    }
+    if (L.isEmpty) return Sug('', hi, 'أول مرة: اختار وزن تعمل بيه $hi عدّة وآخر عدّتين صعبين، وسجّله.');
+    final sets0 = ((L[0]['sets'] as List?) ?? []).whereType<Map>().where((x) => num_(x['r']) > 0).toList();
+    final w = sets0.map((x) => num_(x['w'])).fold(0.0, math.max);
+    final top = sets0.where((x) => num_(x['w']) == w).toList();
+    bool fail(Map a) => ((a['sets'] as List?) ?? []).whereType<Map>().where((x) => num_(x['r']) > 0 && num_(x['r']) < lo).length >= 2;
+    if (top.every((x) => num_(x['r']) >= hi)) return Sug(_wtxt(w + inc), lo, 'كمّلت $hi عدّة في كل المجموعات ← \u0001زوّد ${_wtxt(inc)} كجم\u0002.');
+    if (fail(L[0]) && L.length > 1 && fail(L[1])) {
+      final nw = math.max(0.0, ((w * 0.9) / 2.5).round() * 2.5);
+      return Sug(_wtxt(nw), hi - 2, 'وقفت مرتين ورا بعض ← \u0001خفّف لـ ${_wtxt(nw)} كجم\u0002 وابني تاني.');
+    }
+    if (fail(L[0])) return Sug(_wtxt(w), lo, 'ثبّت ${_wtxt(w)} كجم لحد ما تكمّل $lo عدّات في كل مجموعة.');
+    final avg = (top.map((x) => num_(x['r'])).reduce((a, b) => a + b) / top.length).round();
+    final nx = math.min(hi, avg + 1);
+    return Sug(_wtxt(w), nx, 'نفس الوزن ${_wtxt(w)} كجم ← \u0001حاول تزوّد عدّة\u0002 ($nx).');
+  }
+
+  Map<String, dynamic> _set(String w, [String r = '', int d = 0]) => {'w': w, 'r': r, 'd': d};
+
+  void newCur() {
+    if (!PLANS.containsKey(P['plan'])) P['plan'] = 'ppl';
+    final di = ((P['idx'] as num?)?.toInt() ?? 0) % nSess();
+    final day = plan()[di];
+    final rec = day.name.contains('استشفاء');
+    final goal = P['goal'] as String? ?? 'recomp';
+    final cardio = {
+      'min': rec || goal == 'loss' ? 40 : (goal == 'bulk' ? 15 : 25),
+      'v': 5,
+      'g': rec ? 8 : (goal == 'bulk' ? 5 : 10),
+    };
+    final ex = <dynamic>[];
+    for (final k in day.ex) {
+      final g = suggest(k, 0);
+      ex.add({
+        'k': k,
+        'alt': 0,
+        'sets': [_set(g.w), _set(g.w), _set(g.w)],
+      });
+    }
+    cur = {
+      'day': di,
+      'plan': P['plan'],
+      'name': day.name,
+      'started': DateTime.now().millisecondsSinceEpoch,
+      'notes': '',
+      'cardio': cardio,
+      'ex': ex,
+    };
+  }
+
+  void newCurIfNeeded() {
+    if (cur == null || cur!['plan'] != P['plan']) newCur();
+  }
+
+  void chooseDay(int i) {
+    P['idx'] = i;
+    persist('p');
+    newCur();
+    persist('c');
+    bump();
+  }
+
+  List<Map<String, dynamic>> setsOf(Map ex) => ((ex['sets'] as List?) ?? []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+
+  void toggleSet(Map<String, dynamic> ex, int j) {
+    final arr = ex['sets'] as List;
+    final s = (arr[j] as Map).cast<String, dynamic>();
+    final k = ex['k'] as String;
+    final d = (s['d'] as num?)?.toInt() == 1 ? 0 : 1;
+    if (d == 1) {
+      final needW = E[k]!.t != 'k';
+      final okW = !needW || num_((s['w'] ?? '').toString()) > 0;
+      final okR = num_((s['r'] ?? '').toString()) > 0;
+      if (!okW || !okR) {
+        warn(needW
+            ? (Lang.en ? 'Enter both the weight and the reps first.' : 'اكتب الوزن وعدد التكرارات الأول.')
+            : (Lang.en ? 'Enter the seconds first.' : 'اكتب عدد الثواني الأول.'));
+        return;
+      }
+    }
+    s['d'] = d;
+    arr[j] = s;
+    persist('c');
+    bump();
+    if (d == 1) {
+      final all = setsOf(ex).every((x) => (x['d'] as num?)?.toInt() == 1);
+      final fin = (cur!['ex'] as List).whereType<Map>().every((e2) => setsOf(e2).every((x) => (x['d'] as num?)?.toInt() == 1));
+      cheer(fin ? 'done' : (all ? 'ex' : 'set'));
+      if (!fin) onRestStart?.call();
+    }
+  }
+
+  void addSet(Map<String, dynamic> ex) {
+    final a = ex['sets'] as List;
+    final l = a.isEmpty ? null : a.last as Map;
+    a.add(_set((l?['w'] ?? '').toString()));
+    persist('c');
+    bump();
+  }
+
+  void swapEx(Map<String, dynamic> ex) {
+    final k = ex['k'] as String;
+    final alt = (((ex['alt'] as num?)?.toInt() ?? 0) + 1) % (E[k]!.alts.length + 1);
+    ex['alt'] = alt;
+    final g = suggest(k, alt);
+    final n = (ex['sets'] as List).length;
+    ex['sets'] = List.generate(n, (_) => _set(g.w));
+    persist('c');
+    bump();
+  }
+
+  void setField(Map<String, dynamic> s, String f, String v) {
+    s[f] = v;
+    persist('c');
+    bump();
+  }
+
+  void cardioField(String f, String v) {
+    (cur!['cardio'] as Map)[f] = v;
+    persist('c');
+    bump();
+  }
+
+  void notes(String v) {
+    cur!['notes'] = v;
+    persist('c');
+    bump();
+  }
+
+  double tmk(double v, double g, double min) {
+    final S = v * 1000 / 60;
+    final G = g / 100;
+    final vo2 = v <= 7 ? 0.1 * S + 1.8 * S * G + 3.5 : 0.2 * S + 0.9 * S * G + 3.5;
+    return vo2 * num_(P['w']) / 1000 * 5 * min;
+  }
+
+  String saveSession() {
+    final c = cur;
+    if (c == null) return '';
+    final exs = <dynamic>[];
+    var vol = 0.0;
+    for (final e in (c['ex'] as List).whereType<Map>()) {
+      final k = e['k'] as String;
+      final alt = (e['alt'] as num?)?.toInt() ?? 0;
+      final ss = <dynamic>[];
+      for (final s in setsOf(e)) {
+        if (num_(s['r']) > 0) {
+          ss.add({'w': num_(s['w']), 'r': num_(s['r'])});
+          vol += num_(s['w']) * num_(s['r']);
+        }
+      }
+      if (ss.isNotEmpty) exs.add({'en': nameOf(k, alt), 'ar': arOf(k, alt), 't': E[k]!.t, 'sets': ss});
+    }
+    final cd = (c['cardio'] as Map).cast<String, dynamic>();
+    final cm = num_(cd['min']);
+    final ck = cm > 0 ? tmk(num_(cd['v']), num_(cd['g']), cm).round() : 0;
+    if (exs.isEmpty && ck == 0) return 'سجّل مجموعة واحدة على الأقل أو كارديو.';
+    final s = <String, dynamic>{
+      'kind': 'session',
+      'at': DateTime.now().millisecondsSinceEpoch,
+      'name': c['name'],
+      'day': c['day'],
+      'plan': c['plan'],
+      'ex': exs,
+      'notes': c['notes'] ?? '',
+      'vol': vol.round(),
+    };
+    if (ck > 0) s['cardio'] = {'min': cm, 'v': num_(cd['v']), 'g': num_(cd['g']), 'kcal': ck};
+    ses.insert(0, s);
+    final uid = Api.uid;
+    if (signedIn && uid != null) {
+      unawaited(() async {
+        try {
+          await Api.insert('sessions', {'user_id': uid, 'at': s['at'], 'data': s});
+        } catch (_) {
+          say('الجلسة ما اتحفظتش في الحساب، اتأكد من النت.');
+        }
+      }());
+    }
+    P['idx'] = (((c['day'] as num?)?.toInt() ?? 0) + 1) % nSess();
+    cur = null;
+    persist('p');
+    newCur();
+    persist('c');
+    bump();
+    checkAch(s);
+    if (achQ.isEmpty && !achOpen) cheer('done');
+    final nxt = cur!['name'];
+    return 'اتحفظت: ${fmt(vol)} كجم إجمالي${ck > 0 ? ' و${fmt(ck.toDouble())} سعرة كارديو' : ''}. الجلسة الجاية: $nxt.';
+  }
+
+  // ---------------- food ----------------
+  List<Map<String, dynamic>> foodToday() => (food[todayKey()] ?? []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
+
+  void addFood(String n, double k, double p) {
+    final d = todayKey();
+    final a = food.putIfAbsent(d, () => <dynamic>[]);
+    final before = foodToday().fold(0.0, (s, x) => s + num_(x['p']));
+    a.add({
+      'n': n.length > 80 ? n.substring(0, 80) : n,
+      'k': k.round(),
+      'p': p.round(),
+      'at': DateTime.now().millisecondsSinceEpoch,
+    });
+    persist('f:$d');
+    bump();
+    final pt = calc(P).p;
+    if (before < pt && foodToday().fold(0.0, (s, x) => s + num_(x['p'])) >= pt) cheer('food');
+  }
+
+  void delFood(int i) {
+    final d = todayKey();
+    final a = food[d];
+    if (a == null) return;
+    final n = <dynamic>[];
+    for (var x = 0; x < a.length; x++) {
+      if (x != i) n.add(a[x]);
+    }
+    food[d] = n;
+    persist('f:$d');
+    bump();
+  }
+
+  void swapMeal(int i) {
+    final m = ((P['meals'] as List?) ?? [0, 0, 0, 0]).toList();
+    m[i] = ((m[i] as num).toInt() + 1) % 4;
+    P['meals'] = m;
+    persist('p');
+    bump();
+  }
+
+  // ---------------- profile ----------------
+  ({String job, int gym}) jobGym() {
+    ensureJobGym(P);
+    return (job: (P['job'] ?? 'office') as String, gym: (P['gym'] as num?)?.toInt() ?? 0);
+  }
+
+  void setJobGym(String job, int gym) {
+    final g = gym.clamp(0, 6);
+    P['job'] = job;
+    P['gym'] = g;
+    setP('act', actOf(job, g).toString());
+  }
+
+  void setP(String k, Object v) {
+    P[k] = v;
+    if (k == 'plan') {
+      P['idx'] = 0;
+      newCur();
+      persist('c');
+    }
+    persist('p');
+    bump();
+  }
+
+  void addWeight(double w) {
+    if (!(w > 30 && w < 300)) return;
+    final d = todayKey();
+    final l = ((P['weights'] as List?) ?? []).whereType<Map>().where((e) => e['d'] != d).map((e) => e.cast<String, dynamic>()).toList()
+      ..add({'d': d, 'w': w});
+    l.sort((a, b) => (a['d'] as String).compareTo(b['d'] as String));
+    P['weights'] = l.length > 120 ? l.sublist(l.length - 120) : l;
+    P['w'] = w;
+    persist('p');
+    bump();
+    checkAch(null);
+  }
+
+  // ---------------- coach ----------------
+  String ctxText() {
+    final k = calc(P);
+    final goal = P['goal'] as String? ?? 'recomp';
+    final c = cur!;
+    const goalT = {
+      'recomp': 'أخس دهون وأبني عضل مع بعض',
+      'cut': 'تنشيف',
+      'loss': 'خسارة وزن (برنامج تخسيس: دواير بعدّات عالية وراحة قصيرة وكارديو أكتر)',
+      'bulk': 'تضخيم',
+    };
+    final prof = 'بياناتي: ${P['sex'] == 'm' ? 'ذكر' : 'أنثى'}، ${P['age']} سنة، ${P['w']} كجم، ${P['h']} سم. هدفي: ${goalT[goal]}. '
+        'باتمرّن ${nDays()} أيام في الأسبوع (جدول: ${plan().map((d) => d.name).join('، ')}). سعراتي المقترحة ${k.t.round()} وبروتين ${k.p.round()} جرام.';
+    final today = 'جلسة النهارده (${c['name']}):\n' +
+        (c['ex'] as List).whereType<Map>().map((e) {
+          final kk = e['k'] as String;
+          final ee = E[kk]!;
+          final rg = range(goal, ee.t);
+          final alt = (e['alt'] as num?)?.toInt() ?? 0;
+          final sug = suggest(kk, alt);
+          return '- ${nameOf(kk, alt)} [${ee.t == 'c' ? 'مركّب' : 'عزل'}] الهدف ${setsOf(e).length}×${rg[0]}-${rg[1]}، الاقتراح الحالي: ${sug.w.isEmpty ? '?' : sug.w} كجم، المسجّل: ' +
+              setsOf(e).map((s) {
+                final w = (s['w'] ?? '').toString();
+                final r = (s['r'] ?? '').toString();
+                return '${w.isEmpty ? '?' : w}×${r.isEmpty ? '-' : r}${(s['d'] as num?)?.toInt() == 1 ? '✓' : ''}';
+              }).join(', ');
+        }).join('\n');
+    final cd = c['cardio'] as Map;
+    final hist = ses.take(5).map((s) {
+      final ex = ((s['ex'] as List?) ?? []).whereType<Map>().map((e) {
+        final setsTxt = ((e['sets'] as List?) ?? []).whereType<Map>().map((x) => '${x['w']}x${x['r']}').join(',');
+        return '${e['en']} $setsTxt';
+      }).join(' | ');
+      return '${s['name']}: $ex';
+    }).join('\n');
+    final fd = foodToday();
+    final fk = fd.fold(0.0, (a, b) => a + num_(b['k']));
+    final fp = fd.fold(0.0, (a, b) => a + num_(b['p']));
+    final wts = ((P['weights'] as List?) ?? []).whereType<Map>().toList();
+    final wtx = (wts.length > 6 ? wts.sublist(wts.length - 6) : wts).map((e) => '${e['d']}: ${e['w']}').join('، ');
+    final names = fd.map((e) => e['n'].toString()).join('، ');
+    final foodTxt = 'أكل النهارده لحد دلوقتي: ${fk.round()} سعرة و${fp.round()} جرام بروتين (${names.isEmpty ? 'لسه ما سجّلش' : names}). آخر أوزان: ${wtx.isEmpty ? 'مفيش' : wtx}.';
+    return 'أنت مدرب جيم وتغذية شخصي داخل تطبيق رفيق الحديد على الموبايل. رد بالعامية المصرية، قصير وعملي، من غير ماركداون ولا نجوم، سطور قصيرة. '
+        'استخدم أسماء التمارين بالإنجليزي زي ما هي. لو اقترحت أوزان أو عدّات لتمارين جلسة النهارده، استخدم أداة set_today عشان تكتبها في الجدول بنفسك، وقول إنك عدّلتها. '
+        'ما تشخّصش إصابات؛ لو في ألم حاد انصحه يوقف ويروح لدكتور.\n\n$prof\n\n$today\nكارديو مخطط: ${cd['min']} د، ${cd['v']} كم/س، ميل ${cd['g']}٪. ملاحظات: ${(c['notes'] ?? '').toString().isEmpty ? '-' : c['notes']}\n\nآخر الجلسات (الأحدث أولًا):\n${hist.isEmpty ? 'لا يوجد سجل بعد.' : hist}\n\n$foodTxt';
+  }
+
+  Map<String, dynamic> setToday(Map<String, dynamic> a) {
+    final name = (a['exercise'] as String? ?? '').toLowerCase();
+    Map<String, dynamic>? e;
+    for (final x in (cur!['ex'] as List).whereType<Map>()) {
+      if (nameOf(x['k'] as String, (x['alt'] as num?)?.toInt() ?? 0).toLowerCase() == name) {
+        e = x.cast<String, dynamic>();
+        break;
+      }
+    }
+    if (e == null) throw Exception("exercise not in today's session");
+    final n = math.min(6, math.max(1, (a.containsKey('sets') ? num_(a['sets']) : setsOf(e).length.toDouble()).round()));
+    final arr = e['sets'] as List;
+    while (arr.length < n) {
+      arr.add(_set(''));
+    }
+    e['sets'] = arr.sublist(0, n);
+    for (final s in setsOf(e)) {
+      if ((s['d'] as num?)?.toInt() == 1) continue;
+      if (a.containsKey('weight_kg')) s['w'] = _wtxt(num_(a['weight_kg']));
+      if (a.containsKey('reps')) s['r'] = num_(a['reps']).round().toString();
+    }
+    persist('c');
+    return {'ok': true};
+  }
+
+  List<dynamic> toolSpec() => [
+        {
+          'name': 'set_today',
+          'description': "Write suggested weight/reps into today's session table for one exercise. exercise must be the English name exactly as listed in today's session.",
+          'input_schema': {
+            'type': 'object',
+            'properties': {
+              'exercise': {'type': 'string'},
+              'weight_kg': {'type': 'number'},
+              'reps': {'type': 'number'},
+              'sets': {'type': 'number'},
+            },
+            'required': ['exercise'],
+          },
+        }
+      ];
+
+  String aiErr(ApiError e) {
+    final j = e.json;
+    switch (j?['error']) {
+      case 'daily_limit':
+        return j?['pro'] == true
+            ? 'خلّصت رسايل المدرب النهارده (${j?['limit']} رسالة). كمّل بكرة.'
+            : 'خلّصت الـ ${j?['limit']} رسايل المجانية بتاعة النهارده. اشترك Pro من الموقع وخد 30 رسالة في اليوم.';
+      case 'not_signed_in':
+        return 'ادخل بحسابك الأول.';
+      default:
+        return 'حصلت مشكلة في المدرب، جرّب تاني.';
+    }
+  }
+
+  Future<String> coachCall(String system, List<dynamic> messages, bool withTools) async {
+    final msgs = List<dynamic>.from(messages);
+    for (var i = 0; i < 4; i++) {
+      final body = {
+        'system': system + (Lang.en ? '\nIMPORTANT: Reply in English only, short and practical (ignore the Egyptian Arabic instruction).' : ''),
+        'messages': msgs,
+        'tools': withTools ? toolSpec() : <dynamic>[],
+      };
+      final data = await Api.fn('coach', body);
+      final blocks = (data['content'] as List?) ?? [];
+      final text = blocks.whereType<Map>().where((b) => b['type'] == 'text').map((b) => b['text'].toString()).join('\n').trim();
+      final uses = blocks.whereType<Map>().where((b) => b['type'] == 'tool_use').toList();
+      if (data['stop_reason'] != 'tool_use' || uses.isEmpty) return text;
+      msgs.add({'role': 'assistant', 'content': blocks});
+      final res = <dynamic>[];
+      for (final u in uses) {
+        String r;
+        try {
+          r = jsonEncode(setToday(((u['input'] as Map?) ?? {}).cast<String, dynamic>()));
+        } catch (err) {
+          r = 'error: $err';
+        }
+        res.add({'type': 'tool_result', 'tool_use_id': u['id'], 'content': r});
+      }
+      msgs.add({'role': 'user', 'content': res});
+      bump();
+    }
+    return '';
+  }
+
+  Future<void> ask(String q) async {
+    if (coachBusy || q.trim().isEmpty) return;
+    if (!signedIn) {
+      say('المدرب الذكي محتاج حساب. ادخل بحسابك.');
+      return;
+    }
+    coachBusy = true;
+    chat.add(ChatMsg(true, q));
+    final out = ChatMsg(false, 'بيفكّر…');
+    chat.add(out);
+    bump();
+    try {
+      final hist = <dynamic>[];
+      final prior = chat.sublist(0, math.max(0, chat.length - 2));
+      for (final m in (prior.length > 12 ? prior.sublist(prior.length - 12) : prior)) {
+        hist.add({'role': m.me ? 'user' : 'assistant', 'content': m.text});
+      }
+      hist.add({'role': 'user', 'content': q});
+      final t = await coachCall(ctxText(), hist, true);
+      out.text = t.isEmpty ? 'تمام.' : t;
+    } on ApiError catch (e) {
+      out.text = aiErr(e);
+    } catch (_) {
+      out.text = 'حصلت مشكلة في المدرب، جرّب تاني.';
+    }
+    coachBusy = false;
+    bump();
+  }
+
+  Future<String> aiFood(String q) async {
+    if (!signedIn) return 'الحساب الذكي محتاج تدخل بحسابك.';
+    try {
+      final m = [
+        {
+          'role': 'user',
+          'content': 'قدّر السعرات والبروتين للأكلة دي بمقاسات الأكل المصري المعتادة: "$q". رجّع JSON بالشكل {"name":"اسم قصير بالعربي","kcal":رقم,"protein":رقم}.'
+        }
+      ];
+      final t = await coachCall('أنت أخصائي تغذية. رد بـ JSON بس من غير أي كلام تاني.', m, false);
+      final mm = RegExp(r'\{[\s\S]*\}').firstMatch(t);
+      if (mm == null) throw Exception('no json');
+      final r = jsonDecode(mm.group(0)!) as Map<String, dynamic>;
+      final name = (r['name'] as String? ?? '').isEmpty ? q : r['name'] as String;
+      addFood(name, num_(r['kcal']), num_(r['protein']));
+      return 'اتسجّلت: $name ≈ ${fmt(num_(r['kcal']))} سعرة و${fmt(num_(r['protein']))} جم بروتين (تقدير).';
+    } on ApiError catch (e) {
+      return aiErr(e);
+    } catch (_) {
+      return 'ما قدرتش أحسبها، جرّب توصفها بشكل تاني.';
+    }
+  }
+
+  Future<void> loadSub() async {
+    if (!signedIn) return;
+    try {
+      final d = await Api.fn('pay', {'action': 'status'});
+      final sub = d['sub'] as Map?;
+      final exp = (sub?['expires_at'] ?? '') as String;
+      subText = (exp.isNotEmpty && exp.compareTo(DateTime.now().toUtc().toIso8601String()) > 0)
+          ? 'انت مشترك Pro لحد ${exp.substring(0, 10)}.'
+          : 'انت على الباقة المجانية: 5 رسايل للمدرب الذكي في اليوم.';
+    } catch (_) {
+      subText = 'مقدرتش أجيب حالة الاشتراك دلوقتي.';
+    }
+    bump();
+  }
+
+  // ---------------- theme + lang ----------------
+  String themeMode = 'dark';
+
+  Future<void> setLang(String m) async {
+    Lang.en = m == 'en';
+    await sp.setString('lang', m);
+    bump();
+    unawaited(loadSub2());
+  }
+
+  Future<void> setTheme(String m) async {
+    themeMode = m;
+    await sp.setString('theme', m);
+    bump();
+  }
+
+  // ---------------- motivation ----------------
+  String cheerText = '';
+  bool cheerBig = false;
+  int qi = 0;
+  Timer? _cheerTimer;
+  Map<String, dynamic> site = {};
+  void Function(String kind, String text, bool big, String voice)? onCheer;
+  void Function(int ms)? onVibrate;
+  void Function()? onRestStart;
+
+  Future<void> loadSite() async {
+    await Lang.load();
+    try {
+      site = jsonDecode(await rootBundle.loadString('assets/site.json')) as Map<String, dynamic>;
+    } catch (_) {}
+    final n = (site['QUOTES'] as List?)?.length ?? 1;
+    qi = ((DateTime.now().millisecondsSinceEpoch / 86400000).floor() % n);
+  }
+
+  String quote() {
+    final q = (site['QUOTES'] as List?) ?? [];
+    return q.isEmpty ? '' : (q[qi % q.length] ?? '').toString();
+  }
+
+  void nextQuote() {
+    final n = (site['QUOTES'] as List?)?.length ?? 1;
+    qi = (qi + 1) % n;
+    bump();
+  }
+
+  void cheer(String kind) {
+    final a = (site['CHEER'] as Map?)?[kind] as List?;
+    if (a == null || a.isEmpty) return;
+    cheerText = a[math.Random().nextInt(a.length)].toString();
+    cheerBig = kind != 'set';
+    onVibrate?.call(kind == 'set' ? 20 : 50);
+    final voice = ((site['VOICE'] as Map?)?[cheerText] ?? '').toString();
+    onCheer?.call(kind, cheerText, cheerBig, voice);
+    bump();
+    _cheerTimer?.cancel();
+    _cheerTimer = Timer(const Duration(milliseconds: 2300), () {
+      cheerText = '';
+      bump();
+    });
+  }
+
+  // ---------------- achievements + goals ----------------
+  final List<({String t, String d})> achQ = [];
+  bool achOpen = false;
+  ({String t, String d})? achCur;
+
+  void _grant(String id, String t, String d) {
+    final a = (P['ach'] as List?) ?? <dynamic>[];
+    if (a.whereType<Map>().any((x) => x['id'] == id)) return;
+    final n = <dynamic>[
+      {'id': id, 't': t, 'd': d, 'at': DateTime.now().millisecondsSinceEpoch},
+      ...a.take(299),
+    ];
+    P['ach'] = n;
+    achQ.add((t: t, d: d));
+  }
+
+  void showAch() {
+    if (achOpen || achQ.isEmpty) return;
+    achOpen = true;
+    achCur = achQ.removeAt(0);
+    bump();
+  }
+
+  void closeAch() {
+    achOpen = false;
+    achCur = null;
+    bump();
+    Timer(const Duration(milliseconds: 300), showAch);
+  }
+
+  double maxW(String en, List<Map<String, dynamic>> list) {
+    var m = 0.0;
+    for (final s in list) {
+      for (final e in ((s['ex'] as List?) ?? []).whereType<Map>()) {
+        if (e['en'] == en) {
+          for (final x in ((e['sets'] as List?) ?? []).whereType<Map>()) {
+            m = math.max(m, num_(x['w']));
+          }
+        }
+      }
+    }
+    return m;
+  }
+
+  double curW() {
+    final w = ((P['weights'] as List?) ?? []).whereType<Map>().toList();
+    return w.isEmpty ? num_(P['w']) : num_(w.last['w']);
+  }
+
+  String goalText(Map g) {
+    switch (g['type']) {
+      case 'bw':
+        return 'أوصل لوزن ${n1(num_(g['val']))} كجم';
+      case 'lift':
+        return 'أشيل ${n1(num_(g['val']))} كجم في ${g['ex']}';
+      default:
+        return 'أكمّل ${fmt(num_(g['val']))} جلسة';
+    }
+  }
+
+  double goalProg(Map g) {
+    final v = num_(g['val']);
+    switch (g['type']) {
+      case 'bw':
+        final st = num_(g['start']);
+        var span = (st - v).abs();
+        if (span == 0) span = 1;
+        final sign = (st - curW()).sign == (st - v).sign ? 1 : 0;
+        return math.max(0.0, math.min(1.0, (st - curW()).abs() / span * sign));
+      case 'lift':
+        return math.min(1.0, maxW(g['ex'] as String, ses) / v);
+      default:
+        return math.min(1.0, ses.length / v);
+    }
+  }
+
+  int weekNo() => ((DateTime.now().millisecondsSinceEpoch / 86400000).floor() + 4) ~/ 7;
+
+  void checkAch(Map<String, dynamic>? newS) {
+    final n = ses.length;
+    if (newS != null) {
+      if (n == 1) _grant('first', 'أول جلسة!', 'بدأت الرحلة. أول جلسة اتسجّلت، والجاية أسهل.');
+      for (final m in [5, 10, 25, 50, 100, 200]) {
+        if (n >= m) _grant('ses$m', '${fmt(m.toDouble())} جلسة!', 'كمّلت ${fmt(m.toDouble())} جلسة تمرين. الاستمرارية هي اللي بتفرق.');
+      }
+      final prev = ses.where((s) => !identical(s, newS)).toList();
+      for (final e in ((newS['ex'] as List?) ?? []).whereType<Map>()) {
+        if (e['t'] == 'k') continue;
+        final en = e['en'] as String;
+        final old = maxW(en, prev);
+        final now = ((e['sets'] as List?) ?? []).whereType<Map>().map((x) => num_(x['w'])).fold(0.0, math.max);
+        if (old > 0 && now > old) {
+          _grant('pr:$en:$now', 'رقم جديد في ${e['ar']}!', 'شِلت ${n1(now)} كجم، أعلى من رقمك القديم ${n1(old)} كجم.');
+        }
+      }
+      final cutoff = DateTime.now().millisecondsSinceEpoch - 6 * 86400000;
+      if (ses.where((s) => num_(s['at']) > cutoff).length >= nDays()) {
+        _grant('week${weekNo()}', 'أسبوع كامل!', 'عملت ${fmt(nDays().toDouble())} جلسات في أسبوع زي ما خططت. كده الجدول ماشي صح.');
+      }
+      final tv = ses.fold(0.0, (a, s) => a + num_(s['vol']));
+      for (final m in [10000, 50000, 100000, 250000, 500000]) {
+        if (tv >= m) _grant('vol$m', '${fmt(m.toDouble())} كجم!', 'إجمالي اللي شِلته في كل جلساتك وصل ${fmt(m.toDouble())} كجم.');
+      }
+    }
+    final ws = ((P['weights'] as List?) ?? []).whereType<Map>().toList();
+    if (ws.length > 1) {
+      final lost = num_(ws.first['w']) - num_(ws.last['w']);
+      for (final m in [2, 4, 6, 8, 10, 15, 20]) {
+        if (lost >= m) _grant('lost$m', 'نزلت ${fmt(m.toDouble())} كجم!', 'وزنك نزل ${fmt(m.toDouble())} كجم من أول ما بدأت تسجّل.');
+      }
+    }
+    for (final g in ((P['goals'] as List?) ?? []).whereType<Map>()) {
+      if (num_(g['done']) > 0) continue;
+      final v = num_(g['val']);
+      bool ok;
+      switch (g['type']) {
+        case 'bw':
+          ok = v < num_(g['start']) ? curW() <= v : curW() >= v;
+          break;
+        case 'lift':
+          ok = maxW(g['ex'] as String, ses) >= v;
+          break;
+        default:
+          ok = ses.length >= v;
+      }
+      if (ok) {
+        g['done'] = DateTime.now().millisecondsSinceEpoch;
+        _grant('goal:${g['id']}', 'حققت هدفك!', goalText(g) + '. حط هدف جديد وكمّل.');
+      }
+    }
+    persist('p');
+    bump();
+    showAch();
+  }
+
+  void addGoal(String type, double v, String? ex) {
+    if (!(v > 0)) return;
+    final g = <String, dynamic>{
+      'id': DateTime.now().millisecondsSinceEpoch.toRadixString(36),
+      'type': type,
+      'val': v,
+      'start': curW(),
+      'set': DateTime.now().millisecondsSinceEpoch,
+    };
+    if (type == 'lift') g['ex'] = ex;
+    final a = ((P['goals'] as List?) ?? <dynamic>[]).toList()..add(g);
+    P['goals'] = a;
+    checkAch(null);
+  }
+
+  void delGoal(int i) {
+    final a = (P['goals'] as List?);
+    if (a == null) return;
+    final n = <dynamic>[];
+    for (var x = 0; x < a.length; x++) {
+      if (x != i) n.add(a[x]);
+    }
+    P['goals'] = n;
+    persist('p');
+    bump();
+  }
+
+  // ---------------- onboarding + tour ----------------
+  int onb = -1;
+  int tour = -1;
+  String? tabReq;
+
+  void maybeOnboard() {
+    if ((P['onb'] as num?)?.toInt() == 0) onb = 0;
+  }
+
+  void finishOnb(bool withTour) {
+    onb = -1;
+    P['onb'] = 1;
+    persist('p');
+    bump();
+    if (withTour) tour = 0;
+  }
+
+  void setPlanDays(int n) {
+    const m = {1: 'd1', 2: 'd2', 3: 'ppl', 4: 'd4', 5: 'd5', 6: 'd6', 7: 'd7'};
+    P['plan'] = m[n];
+    P['idx'] = 0;
+    newCur();
+    persist('c');
+    persist('p');
+    bump();
+  }
+
+  void setGoalOnb(String g) {
+    P['goal'] = g;
+    if (g == 'loss' && nDays() == 3) {
+      P['plan'] = 'loss';
+      P['idx'] = 0;
+      newCur();
+      persist('c');
+    }
+    persist('p');
+    bump();
+  }
+
+  // ---------------- password reset + pay ----------------
+  bool subPro = false;
+  String subExpires = '';
+  String priceM = '99';
+  String priceY = '799';
+  String fawryRef = '';
+  String fawryAmt = '';
+  String subMsg = '';
+
+  Future<void> loadSub2() async {
+    if (!signedIn) return;
+    try {
+      final d = await Api.fn('pay', {'action': 'status'});
+      final sub = d['sub'] as Map?;
+      final exp = (sub?['expires_at'] ?? '') as String;
+      subPro = exp.isNotEmpty && exp.compareTo(DateTime.now().toUtc().toIso8601String()) > 0;
+      subExpires = exp.length >= 10 ? exp.substring(0, 10) : exp;
+      final plans = d['plans'] as Map?;
+      if (plans != null) {
+        priceM = (plans['monthly'] ?? priceM).toString();
+        priceY = (plans['yearly'] ?? priceY).toString();
+      }
+      final l = d['last'] as Map?;
+      if (l != null && l['provider'] == 'fawry' && l['status'] == 'pending') {
+        fawryRef = (l['provider_ref'] ?? '').toString();
+        fawryAmt = (l['amount_egp'] ?? '').toString();
+      } else {
+        fawryRef = '';
+      }
+      subText = subPro
+          ? 'انت مشترك Pro لحد $subExpires. تقدر تجدد قبلها والمدة بتتزوّد.'
+          : 'انت على الباقة المجانية: 5 رسايل للمدرب الذكي في اليوم.';
+    } catch (_) {
+      subText = 'مقدرتش أجيب حالة الاشتراك دلوقتي.';
+    }
+    bump();
+  }
+
+  Future<String?> startPay(String method, String plan, String phone, void Function(String url) open) async {
+    final ph = phone.replaceAll(RegExp(r'[^0-9]'), '');
+    if (!RegExp(r'^01[0125]\d{8}$').hasMatch(ph)) {
+      subMsg = 'اكتب رقم موبايل مصري صح (11 رقم يبدأ بـ 01).';
+      bump();
+      return null;
+    }
+    subMsg = 'لحظة…';
+    bump();
+    try {
+      final d = await Api.fn('pay', {'method': method, 'plan': plan, 'phone': ph});
+      final checkout = (d['checkout'] ?? '').toString();
+      if (checkout.isNotEmpty) {
+        subMsg = 'بنحوّلك لصفحة الدفع…';
+        open(checkout);
+      } else if ((d['fawryRef'] ?? '').toString().isNotEmpty) {
+        fawryRef = d['fawryRef'].toString();
+        fawryAmt = (d['amount'] ?? '').toString();
+        subMsg = '';
+      }
+    } on ApiError catch (e) {
+      final err = (e.json?['error'] ?? '').toString();
+      subMsg = err.endsWith('not_configured') ? 'الدفع لسه مش متظبط في الإعدادات.' : 'حصلت مشكلة في بدء الدفع، جرّب تاني.';
+    } catch (_) {
+      subMsg = 'حصلت مشكلة في بدء الدفع، جرّب تاني.';
+    }
+    bump();
+    return null;
+  }
+
+  Future<String> forgot(String email) async {
+    try {
+      await Api.recover(email.trim());
+      return 'بعتنا لك إيميل تغيّر بيه الباسورد.';
+    } catch (_) {
+      return 'ما قدرتش أبعت الإيميل، جرّب تاني.';
+    }
+  }
+}

@@ -1,0 +1,30 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata.bak
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Android build leftovers
+android/.gradle/
+android/.kotlin/
+android/local.properties
+android/app/src/main/java/io/flutter/plugins/
+*.apk
+*.aab
+
+# Signing material - never in the repo
+android/key.properties
+key.properties
+*.jks
+*.keystore
+
+# OS
+.DS_Store
+Thumbs.db
