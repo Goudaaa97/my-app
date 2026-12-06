@@ -307,6 +307,8 @@ class _LogTabState extends State<LogTab> {
     if (!names.contains(sel)) sel = names.isNotEmpty ? names.first : '';
     final ach = ((st.P['ach'] as List?) ?? []).whereType<Map>().toList();
     final totalVol = ses.fold(0.0, (a, s) => a + num_(s['vol']));
+    final recs = st.best1rm();
+    final streak = st.streakN;
 
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
@@ -323,6 +325,31 @@ class _LogTabState extends State<LogTab> {
               )
             else
               const SizedBox(height: 12),
+            if (recs.isNotEmpty || streak > 0) ...[
+              Panel(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Expanded(child: TC('أرقامك القياسية', size: 18, w: FontWeight.w800)),
+                    if (streak > 0) T('🔥 ${fmt(streak.toDouble())} يوم ورا بعض', size: 14, c: p.mute),
+                  ]),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4, bottom: 8),
+                    child: T('أفضل 1RM تقديري لكل تمرين (بمعادلة Epley)، محسوب من الجلسات اللي سجّلتها.', size: 13, c: p.mute),
+                  ),
+                  if (recs.isEmpty)
+                    T('لسه مفيش أرقام. سجّل جلسة فيها أوزان وعدّات وهتلاقيها هنا.', size: 13, c: p.mute),
+                  for (final r in recs)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      child: Row(children: [
+                        Expanded(child: T(r.key, size: 15)),
+                        T('${fmt(r.value)} كجم', size: 15, w: FontWeight.w700),
+                      ]),
+                    ),
+                ]),
+              ),
+              const SizedBox(height: 12),
+            ],
             if (names.isNotEmpty) ...[
               Panel(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

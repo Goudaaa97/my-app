@@ -565,6 +565,55 @@ class Store extends ChangeNotifier {
     if (before < pt && foodToday().fold(0.0, (s, x) => s + num_(x['p'])) >= pt) cheer('food');
   }
 
+  // ---------------- records & streak ----------------
+  double _numOf(Object? v) => num_(v.toString().replaceAll(RegExp(r'[^0-9.]'), ''));
+
+  /// Best estimated 1RM per exercise (Epley) across every saved session.
+  List<MapEntry<String, double>> best1rm({int limit = 6}) {
+    final best = <String, double>{};
+    for (final s in ses) {
+      for (final e in ((s['ex'] as List?) ?? []).whereType<Map>()) {
+        final n = (e['en'] ?? '').toString();
+        if (n.isEmpty) continue;
+        for (final t in ((e['sets'] as List?) ?? []).whereType<Map>()) {
+          final w = _numOf(t['w']);
+          final r = _numOf(t['r']);
+          if (w <= 0 || r <= 0) continue;
+          final rm = w * (1 + r / 30);
+          if (rm > (best[n] ?? 0)) best[n] = rm;
+        }
+      }
+    }
+    final l = best.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    return l.take(limit).toList();
+  }
+
+  /// Consecutive days with a workout, a logged food or a weigh-in.
+  /// Today counts only once something is logged, so the number never drops to 0
+  /// just because the day started.
+  int get streakN {
+    bool has(int off) {
+      final d = todayKey(off);
+      if (((food[d] as List?) ?? const []).isNotEmpty) return true;
+      if (((P['weights'] as List?) ?? const []).whereType<Map>().any((e) => e['d'] == d)) return true;
+      return ses.any((s) {
+        final at = (s['at'] as num?)?.toInt() ?? 0;
+        if (at <= 0) return false;
+        final dt = DateTime.fromMillisecondsSinceEpoch(at);
+        final k = '${dt.year.toString().padLeft(4, '0')}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')}';
+        return k == d;
+      });
+    }
+
+    var n = 0;
+    var off = has(0) ? 0 : -1;
+    while (n < 400 && has(off)) {
+      n++;
+      off--;
+    }
+    return n;
+  }
+
   void delFood(int i) {
     final d = todayKey();
     final a = food[d];
