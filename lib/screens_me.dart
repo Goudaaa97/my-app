@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -96,6 +99,54 @@ class _MeTabState extends State<MeTab> {
   bool showW = false;
   String plan = 'monthly';
   String phone = '';
+  String ibMsg = '';
+  bool ibBusy = false;
+
+  Future<void> _pickInbody() async {
+    final st = widget.st;
+    if (ibBusy) return;
+    setState(() => ibMsg = '');
+    PlatformFile? f;
+    try {
+      f = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+      );
+    } catch (_) {
+      if (mounted) setState(() => ibMsg = 'مقدرتش أفتح مختار الملفات، جرّب تاني.');
+      return;
+    }
+    if (f == null) return;
+    final ext = (f.extension ?? '').toLowerCase();
+    final pdf = ext == 'pdf';
+    final bytes = await f.readAsBytes();
+    if (bytes == null) {
+      if (mounted) setState(() => ibMsg = 'مقدرتش أفتح الملف ده، جرّب تاني.');
+      return;
+    }
+    if (bytes.length > 4000000) {
+      if (mounted) {
+        setState(() => ibMsg = pdf
+            ? 'الملف كبير، ابعت صورة (سكرين شوت) للتقرير بدل الـ PDF.'
+            : 'الصورة كبيرة، اعملها سكرين شوت أو صوّرها تاني.');
+      }
+      return;
+    }
+    final mt = pdf
+        ? 'application/pdf'
+        : (ext == 'png' ? 'image/png' : (ext == 'webp' ? 'image/webp' : 'image/jpeg'));
+    setState(() {
+      ibBusy = true;
+      ibMsg = 'بيقرا التقرير… ده ممكن ياخد نص دقيقة.';
+    });
+    final m = await st.analyzeInbody(base64Encode(bytes), mt);
+    if (mounted) {
+      setState(() {
+        ibBusy = false;
+        ibMsg = m;
+      });
+    }
+  }
 
   @override
   void initState() {
@@ -124,7 +175,13 @@ class _MeTabState extends State<MeTab> {
           padding: const EdgeInsets.only(left: PAD, right: PAD, top: 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             TC('بياناتي وسعراتي', size: 30, w: FontWeight.w800),
-            T('غيّر الأرقام دي لأرقامك. الحساب بمعادلة Mifflin-St Jeor وتقديري.', size: 16, c: p.mute),
+            T(
+              st.ibOn
+                  ? 'الحساب مبني على تقرير InBody بتاعك (كتلة جسمك من غير دهون) بمعادلة Katch-McArdle، فهو أدق من الحساب بالوزن بس.'
+                  : 'غيّر الأرقام دي لأرقامك. الحساب بمعادلة Mifflin-St Jeor وتقديري. ارفع تقرير InBody تحت عشان حساب أدق.',
+              size: 16,
+              c: p.mute,
+            ),
             const SizedBox(height: 12),
             Row(children: [
               Expanded(
@@ -317,6 +374,66 @@ class _MeTabState extends State<MeTab> {
                     );
                   }));
                 }),
+              ]),
+            ),
+            const SizedBox(height: 14),
+            Panel(
+              startBar: Blue,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                TC('تحليل تقرير InBody', size: 18, w: FontWeight.w800),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, bottom: 10),
+                  child: T('ارفع صورة أو PDF لتقرير InBody، والمدرب يقرا الأرقام ويحسب سعراتك على عضلك ودهونك. تحليل التقرير في Pro.', size: 13, c: p.mute),
+                ),
+                Builder(builder: (_) {
+                  final r = st.ib;
+                  if (r == null) return const SizedBox.shrink();
+                  final cells = <List<Object?>>[
+                    ['الوزن', r['w'], 'كجم', Blue],
+                    ['نسبة الدهون', r['bf'], '٪', Red],
+                    ['العضل الهيكلي', r['smm'], 'كجم', Grn],
+                    ['الجسم من غير دهون', r['lbm'], 'كجم', Grn],
+                    ['الحرق الأساسي', r['bmr'], 'سعرة', Yel],
+                    ['الدهون الحشوية', r['vf'], 'مستوى', Red],
+                  ].where((c) => c[1] != null).toList();
+                  final notes = ((r['notes'] as List?) ?? const []).map((e) => e.toString()).toList();
+                  return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    T('آخر تقرير: ${r['d']}', size: 13, c: p.mute),
+                    const SizedBox(height: 6),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final c in cells)
+                        Container(
+                          decoration: BoxDecoration(color: p.panel, borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            TC('${n1(dbl(c[1]))}', size: 22, w: FontWeight.w900, c: c[3] as Color),
+                            T('${c[0]} (${c[2]})', size: 12, c: p.mute),
+                          ]),
+                        ),
+                    ]),
+                    if (notes.isNotEmpty) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 12, bottom: 4),
+                        child: TC('قراءة المدرب للتقرير', size: 16, w: FontWeight.w800),
+                      ),
+                      BulletList(notes, size: 15),
+                    ],
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Wrap(spacing: 6, runSpacing: 6, children: [
+                        ChipBtn('استخدم أرقام InBody في الحساب', on: st.ibOn, onClick: () => setState(() => st.setIbOff(false))),
+                        ChipBtn('ارجع للحساب العادي (من غير InBody)', on: !st.ibOn, onClick: () => setState(() => st.setIbOff(true))),
+                      ]),
+                    ),
+                  ]);
+                }),
+                const SizedBox(height: 10),
+                Btn(ibBusy ? 'بيقرا التقرير…' : '📄 ارفع تقرير InBody', onClick: _pickInbody),
+                if (ibMsg.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: T(ibMsg, size: 14, c: ibBusy ? p.mute : (ibMsg.startsWith('تمام') ? Grn : Red)),
+                  ),
               ]),
             ),
             const SizedBox(height: 14),

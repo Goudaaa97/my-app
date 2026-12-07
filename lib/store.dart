@@ -70,6 +70,8 @@ class Store extends ChangeNotifier {
         'goals': <dynamic>[],
         'ach': <dynamic>[],
         'meals': [0, 0, 0, 0],
+        'exs': <String, dynamic>{},
+        'exn': <String, dynamic>{},
       };
 
   Future<void> init() async {
@@ -374,6 +376,99 @@ class Store extends ChangeNotifier {
 
   Map<String, dynamic> _set(String w, [String r = '', int d = 0]) => {'w': w, 'r': r, 'd': d};
 
+  // ---------- per-exercise state: hurts / paused / notes (keyed by English name) ----------
+  Map<String, dynamic> exSt(String n) {
+    final m = P['exs'];
+    if (m is! Map) return <String, dynamic>{};
+    final o = m[n];
+    return o is Map ? o.cast<String, dynamic>() : <String, dynamic>{};
+  }
+
+  void setExSt(String n, String key, bool v) {
+    final m = (P['exs'] is Map) ? (P['exs'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+    final o = (m[n] is Map) ? (m[n] as Map).cast<String, dynamic>() : <String, dynamic>{};
+    if (v) {
+      o[key] = DateTime.now().millisecondsSinceEpoch;
+    } else {
+      o.remove(key);
+    }
+    if (o.isNotEmpty) {
+      m[n] = o;
+    } else {
+      m.remove(n);
+    }
+    P['exs'] = m;
+    persist('p');
+  }
+
+  bool exHurt(String n) => exSt(n)['hurt'] != null;
+  bool exPaused(String n) => exSt(n)['pause'] != null;
+  bool exOff(String n) => exHurt(n) || exPaused(n);
+
+  /// First comfortable variant of [k]: the main lift, else its alternatives in order.
+  /// -1 means every variant is marked, so the lift is out of the plan.
+  int pickAlt(String k) {
+    final e = E[k]!;
+    if (exPaused(e.en)) return -1;
+    for (var a = 0; a <= e.alts.length; a++) {
+      if (!exOff(nameOf(k, a))) return a;
+    }
+    return -1;
+  }
+
+  /// Swap out (or drop) exercises in today's session that are now marked, but
+  /// never touch one the user already started.
+  void applyOff() {
+    final c = cur;
+    if (c == null) return;
+    final keep = <dynamic>[];
+    var ch = false;
+    for (final e in ((c['ex'] as List?) ?? []).whereType<Map>()) {
+      final k = e['k'] as String;
+      final alt = (e['alt'] as num?)?.toInt() ?? 0;
+      final started = setsOf(e).any((x) => (x['d'] as num?)?.toInt() == 1);
+      if (!exOff(nameOf(k, alt)) || started) {
+        keep.add(e);
+        continue;
+      }
+      final a = pickAlt(k);
+      ch = true;
+      if (a < 0) continue;
+      e['alt'] = a;
+      final g = suggest(k, a);
+      e['sets'] = setsOf(e).map((_) => _set(g.w)).toList();
+      keep.add(e);
+    }
+    if (ch) {
+      c['ex'] = keep;
+      persist('c');
+      bump();
+    }
+  }
+
+  /// Add one exercise (main lift or alternative) to today's session.
+  bool addToToday(String k, int alt) {
+    newCurIfNeeded();
+    final c = cur;
+    if (c == null) return false;
+    final list = (c['ex'] as List?) ?? <dynamic>[];
+    if (list.whereType<Map>().any((e) => e['k'] == k && ((e['alt'] as num?)?.toInt() ?? 0) == alt)) return false;
+    final g = suggest(k, alt);
+    list.add({
+      'k': k,
+      'alt': alt,
+      'sets': [_set(g.w), _set(g.w), _set(g.w)],
+    });
+    c['ex'] = list;
+    persist('c');
+    bump();
+    return true;
+  }
+
+  bool inToday(String k, int alt) => ((cur?['ex'] as List?) ?? <dynamic>[])
+      .whereType<Map>()
+      .any((e) => e['k'] == k && ((e['alt'] as num?)?.toInt() ?? 0) == alt);
+
   void newCur() {
     if (!PLANS.containsKey(P['plan'])) P['plan'] = 'ppl';
     final di = ((P['idx'] as num?)?.toInt() ?? 0) % nSess();
@@ -387,10 +482,12 @@ class Store extends ChangeNotifier {
     };
     final ex = <dynamic>[];
     for (final k in day.ex) {
-      final g = suggest(k, 0);
+      final a = pickAlt(k);
+      if (a < 0) continue;
+      final g = suggest(k, a);
       ex.add({
         'k': k,
-        'alt': 0,
+        'alt': a,
         'sets': [_set(g.w), _set(g.w), _set(g.w)],
       });
     }
@@ -832,6 +929,8 @@ class Store extends ChangeNotifier {
             : 'خلّصت الـ ${j?['limit']} رسايل المجانية بتاعة النهارده. اشترك Pro من الموقع وخد 30 رسالة في اليوم.';
       case 'not_signed_in':
         return 'ادخل بحسابك الأول.';
+      case 'pro_only':
+        return 'تحليل تقرير InBody متاح في اشتراك Pro بس.';
       default:
         return 'حصلت مشكلة في المدرب، جرّب تاني.';
     }
@@ -894,6 +993,131 @@ class Store extends ChangeNotifier {
     }
     coachBusy = false;
     bump();
+  }
+
+  // ---------------- InBody report ----------------
+  Map<String, dynamic>? get ib => (P['ib'] is Map) ? (P['ib'] as Map).cast<String, dynamic>() : null;
+  bool get ibOn => ibNow(P) != null;
+
+  void setIbOff(bool off) {
+    P['ibOff'] = off;
+    persist('p');
+    bump();
+  }
+
+  /// Sends the report (base64 image or PDF) to the coach function and stores
+  /// the numbers it reads. Returns the message to show under the upload button.
+  Future<String> analyzeInbody(String b64, String mediaType) async {
+    if (!signedIn) return 'تحليل التقرير محتاج تدخل بحسابك الأول.';
+    if (coachBusy) return 'استنى المدرب يخلّص الأول.';
+    coachBusy = true;
+    bump();
+    try {
+      final pdf = mediaType == 'application/pdf';
+      final blk = {
+        'type': pdf ? 'document' : 'image',
+        'source': {'type': 'base64', 'media_type': mediaType, 'data': b64}
+      };
+      const goalT = {
+        'recomp': 'يخس دهون ويبني عضل مع بعض',
+        'cut': 'تنشيف',
+        'loss': 'خسارة وزن',
+        'bulk': 'تضخيم',
+      };
+      final goal = goalT[P['goal']] ?? goalT['recomp'];
+      final prompt = 'اقرا تقرير تحليل مكونات الجسم ده (InBody أو جهاز شبهه) وطلّع الأرقام بالظبط زي ما هي مكتوبة فيه. '
+          'بيانات الشخص للمراجعة: ${P['sex'] == 'm' ? 'ذكر' : 'أنثى'}، ${P['age']} سنة، طوله ${P['h']} سم، هدفه: $goal.\n'
+          'لو الصورة مش تقرير مكونات جسم أو مش مقرية، رجّع {"ok":false,"reason":"سبب قصير"}.\n'
+          'غير كده رجّع JSON بس بالشكل ده:\n'
+          '{"ok":true,"date":"YYYY-MM-DD أو null","weight_kg":رقم,"body_fat_pct":رقم,"body_fat_kg":رقم,"ffm_kg":رقم,"smm_kg":رقم,"bmr_kcal":رقم,"visceral_fat":رقم,"inbody_score":رقم,"notes":["..."]}\n'
+          'ffm_kg = Fat Free Mass أو Lean Body Mass. smm_kg = Skeletal Muscle Mass. أي رقم مش مكتوب في التقرير اكتبه null وما تخمّنش.\n'
+          'notes: من 3 لـ 5 ملاحظات قصيرة بالعامية المصرية: رأيك في نسبة الدهون والعضل لسنه ونوعه، الدهون الحشوية، توازن الجسم لو مكتوب، وإيه أهم حاجة يركز عليها في الأكل والتمرين لهدفه. من غير تشخيص طبي.';
+      final t = await coachCall(
+        'أنت أخصائي تغذية رياضية بتقرا تقارير InBody وأجهزة تحليل مكونات الجسم بدقة. رد بـ JSON بس من غير أي كلام تاني.',
+        [
+          {
+            'role': 'user',
+            'content': [
+              blk,
+              {'type': 'text', 'text': prompt}
+            ]
+          }
+        ],
+        false,
+      );
+      final mm = RegExp(r'\{[\s\S]*\}').firstMatch(t);
+      if (mm == null) return 'مقدرتش أقرا التقرير. صوّره كله وواضح من غير انعكاس نور وجرّب تاني.';
+      Map<String, dynamic> r;
+      try {
+        r = jsonDecode(mm.group(0)!) as Map<String, dynamic>;
+      } catch (_) {
+        return 'مقدرتش أقرا التقرير. صوّره كله وواضح من غير انعكاس نور وجرّب تاني.';
+      }
+      if (r['ok'] == false) {
+        final why = (r['reason'] ?? '').toString();
+        return 'ده مش باين إنه تقرير InBody${why.isEmpty ? '' : ' ($why)'}. صوّر التقرير كله وواضح.';
+      }
+      double? numOr(Object? v, double lo, double hi) {
+        if (v == null || v.toString().isEmpty) return null;
+        final d = dbl(v);
+        if (d < lo || d > hi) return null;
+        return (d * 10).round() / 10;
+      }
+
+      final w = numOr(r['weight_kg'], 25, 350);
+      final bf = numOr(r['body_fat_pct'], 2, 75);
+      var lbm = numOr(r['ffm_kg'], 15, 200);
+      if (lbm == null && w != null && bf != null) lbm = ((w * (1 - bf / 100)) * 10).round() / 10;
+      if (w == null || (bf == null && lbm == null)) {
+        return 'قريت التقرير بس مش لاقي الوزن أو نسبة الدهون فيه. اتأكد إن الجزء ده باين في الصورة.';
+      }
+      final tk = todayKey();
+      final dd = (r['date'] ?? '').toString();
+      final d = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(dd) && dd.compareTo(tk) <= 0 ? dd : tk;
+      final rec = <String, dynamic>{
+        'd': d,
+        'w': w,
+        'bf': bf ?? (lbm == null ? null : ((1 - lbm / w) * 1000).round() / 10),
+        'lbm': lbm,
+        'smm': numOr(r['smm_kg'], 8, 120),
+        'bmr': numOr(r['bmr_kcal'], 700, 4000),
+        'vf': numOr(r['visceral_fat'], 1, 30),
+        'score': numOr(r['inbody_score'], 10, 120),
+        'notes': ((r['notes'] as List?) ?? <dynamic>[])
+            .map((x) => x.toString().length > 240 ? x.toString().substring(0, 240) : x.toString())
+            .take(6)
+            .toList(),
+        'at': DateTime.now().millisecondsSinceEpoch,
+      };
+      final prev = ((P['ibs'] as List?) ?? <dynamic>[])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .where((e) => !(e['d'] == rec['d'] && dbl(e['w']) == w))
+          .toList();
+      P['ibs'] = [rec, ...prev].take(12).toList();
+      P['ib'] = rec;
+      P['ibOff'] = false;
+      P['w'] = w;
+      final wl = ((P['weights'] as List?) ?? <dynamic>[])
+          .whereType<Map>()
+          .map((e) => e.cast<String, dynamic>())
+          .where((e) => e['d'] != d)
+          .toList()
+        ..add({'d': d, 'w': w})
+        ..sort((a, b) => (a['d'] as String).compareTo(b['d'] as String));
+      P['weights'] = wl.length > 120 ? wl.sublist(wl.length - 120) : wl;
+      persist('p');
+      bump();
+      final k = calc(P);
+      return 'تمام! حسبت من التقرير: ${fmt((k.t / 10).round() * 10)} سعرة، ${fmt(k.p)} جم بروتين، ${fmt(k.f)} جم دهون في اليوم، وخطة الأكل اتظبطت عليهم.';
+    } on ApiError catch (e) {
+      return aiErr(e);
+    } catch (_) {
+      return 'حصلت مشكلة وأنا بقرا التقرير، جرّب تاني.';
+    } finally {
+      coachBusy = false;
+      bump();
+    }
   }
 
   Future<String> aiFood(String q) async {

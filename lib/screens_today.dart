@@ -542,6 +542,64 @@ class _HowSheetState extends State<HowSheet> {
     } catch (_) {}
   }
 
+  String get _name => widget.st.nameOf(widget.k, widget.alt);
+
+  void _toggleHurt() {
+    final st = widget.st;
+    final n = _name;
+    final on = !st.exHurt(n);
+    st.setExSt(n, 'hurt', on);
+    if (on) {
+      st.applyOff();
+      final a = st.pickAlt(widget.k);
+      st.warn(a < 0
+          ? 'شلناه من جدولك، ومفيش بديل مريح. اسأل المدرب على تمرين تاني'
+          : 'بدّلناه بـ ${st.nameOf(widget.k, a)} في جدولك');
+    } else {
+      st.warn('رجّعناه 💪');
+    }
+    setState(() {});
+  }
+
+  void _togglePause() {
+    final st = widget.st;
+    final n = E[widget.k]!.en;
+    final on = !st.exPaused(n);
+    st.setExSt(n, 'pause', on);
+    if (on) {
+      st.applyOff();
+      st.warn('وقّفناه من جدولك لحد ما ترجّعه');
+    } else {
+      st.warn('رجع لجدولك ✓');
+    }
+    setState(() {});
+  }
+
+  void _addToday() {
+    final st = widget.st;
+    final ok = st.addToToday(widget.k, widget.alt);
+    st.warn(ok ? 'اتضاف لتمرينة النهارده ✓' : 'موجود في تمرينة النهارده بالفعل');
+    setState(() {});
+  }
+
+  Widget _act(String label, bool on, Color tint, VoidCallback tap, {bool disabled = false}) {
+    return Opacity(
+      opacity: disabled ? 0.55 : 1,
+      child: GestureDetector(
+        onTap: disabled ? null : tap,
+        child: Container(
+          decoration: BoxDecoration(
+            color: on ? tint.withValues(alpha: 0.22) : palOf(context).panel,
+            border: Border.all(color: on ? tint : Colors.transparent, width: 1.4),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          child: T(label, size: 14, w: FontWeight.w700),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final p = palOf(context);
@@ -660,6 +718,32 @@ class _HowSheetState extends State<HowSheet> {
                 TC('أخطاء شائعة', size: 18, w: FontWeight.w800),
                 const SizedBox(height: 4),
                 BulletList(errs.map((x) => x.toString()).toList(), size: 16),
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _act(
+                        widget.st.inToday(widget.k, widget.alt) ? '✓ في تمرينة النهارده' : '＋ ضيفه لتمرينة النهارده',
+                        widget.st.inToday(widget.k, widget.alt),
+                        Blue,
+                        _addToday,
+                        disabled: widget.st.inToday(widget.k, widget.alt),
+                      ),
+                      _act(widget.st.exHurt(_name) ? '🤕 بيوجعني (اضغط لو خف)' : '🤕 بيوجعني', widget.st.exHurt(_name), Red, _toggleHurt),
+                      _act(widget.st.exPaused(e.en) ? '▶ رجّعه لجدولي' : '⏸ وقّفه من جدولي', widget.st.exPaused(e.en), Red, _togglePause),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: T(
+                    '"بيوجعني" بيبدّله ببديل مريح في كل الجداول. ده مش تشخيص؛ لو الألم جديد أو مستمر اسأل دكتور أو أخصائي علاج طبيعي.',
+                    size: 12,
+                    c: p.mute,
+                  ),
+                ),
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
                   child: T(

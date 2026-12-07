@@ -11,3 +11,12 @@
 - مرجع الموقع: index.html محفوظ في /tmp/site/index.html (ممكن يتنزّل تاني بـ curl).
 - بيانات الموقع: /data/foods.json, /data/en.json, /data/alts.json.
 - بعد ما تخلص: bump لـ 0.13.0+13، flutter analyze + test، push على main، استنى الـworkflow، نزّل الـartifact، اتأكد من aapt/apksigner (package app.rafiq.elhadid / versionCode / شهادة e2aacf40…5d0838)، وارفع APK + `git archive` zip على فولدر الدرايف 1KgM3WmH7NtpuqcWnbhlsRX8rxHu7Kr5b.
+
+## 0.14.0+14
+- InBody: report upload (image or PDF) goes to the coach function as a base64
+  image/document block, numbers are stored in `P.ib`/`P.ibs`, and calories switch
+  to Katch-McArdle (protein and fat off lean mass). `P.ibOff` toggles back.
+- "بيوجعني" / pause per exercise (`P.exs`): hurt swaps the lift for a comfortable
+  alternative in every plan and in today's unstarted exercises; pause drops it.
+- Add-to-today from the how-to sheet.
+- Still not ported: drawer nav + mini header (app keeps bottom tabs).

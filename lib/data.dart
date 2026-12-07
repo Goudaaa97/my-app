@@ -173,21 +173,39 @@ double dbl(dynamic s) {
 
 class Macros {
   final double tdee, t, p, f, c;
-  const Macros(this.tdee, this.t, this.p, this.f, this.c);
+  /// true when the numbers are built on an InBody report (Katch-McArdle).
+  final bool ib;
+  const Macros(this.tdee, this.t, this.p, this.f, this.c, {this.ib = false});
+}
+
+/// The InBody report to calculate from, or null when there is none (or the
+/// user switched back to the standard calculation).
+Map<String, dynamic>? ibNow(Map<String, dynamic> P) {
+  if (P['ibOff'] == true) return null;
+  final r = P['ib'];
+  if (r is! Map) return null;
+  final o = r.cast<String, dynamic>();
+  return dbl(o['lbm']) > 0 ? o : null;
 }
 
 Macros calc(Map<String, dynamic> P) {
   final w = dbl(P['w']), h = dbl(P['h']), age = dbl(P['age']);
   final male = (P['sex'] ?? 'm') == 'm';
-  final bmr = 10 * w + 6.25 * h - 5 * age + (male ? 5 : -161);
-  final tdee = bmr * dbl(P['act'] ?? '1.375');
+  final ib = ibNow(P);
   final goal = P['goal'] ?? 'recomp';
+  final bmrIb = ib == null ? 0.0 : dbl(ib['bmr']);
+  final bmr = ib != null
+      ? (bmrIb > 700 && bmrIb < 4000 ? bmrIb : 370 + 21.6 * dbl(ib['lbm']))
+      : 10 * w + 6.25 * h - 5 * age + (male ? 5 : -161);
+  final tdee = bmr * dbl(P['act'] ?? '1.375');
   final f0 = goal == 'cut' ? 0.78 : (goal == 'loss' ? 0.75 : (goal == 'bulk' ? 1.1 : 0.85));
   final t = (male ? 1500.0 : 1200.0) > tdee * f0 ? (male ? 1500.0 : 1200.0) : tdee * f0;
-  final p = w * (goal == 'bulk' ? 1.8 : 2.2);
-  final f = w * 0.8;
+  final lbm = ib == null ? 0.0 : dbl(ib['lbm']);
+  final p = ib != null ? lbm * (goal == 'bulk' ? 2.0 : ((goal == 'cut' || goal == 'loss') ? 2.6 : 2.4)) : w * (goal == 'bulk' ? 1.8 : 2.2);
+  final fIb = lbm * 0.9;
+  final f = ib != null ? (fIb > t * 0.25 / 9 ? fIb : t * 0.25 / 9) : w * 0.8;
   final c = (t - p * 4 - f * 9) / 4;
-  return Macros(tdee, t, p, f, c < 0 ? 0 : c);
+  return Macros(tdee, t, p, f, c < 0 ? 0 : c, ib: ib != null);
 }
 
 String fmt(double x) => x.round().toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (m) => '${m[1]},');
