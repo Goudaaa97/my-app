@@ -20,3 +20,9 @@
   alternative in every plan and in today's unstarted exercises; pause drops it.
 - Add-to-today from the how-to sheet.
 - Still not ported: drawer nav + mini header (app keeps bottom tabs).
+
+## 0.15.0+15
+- Library tab (التمارين) like the site: every lift and its alternatives, group
+  chips, search over Arabic/English/muscles, badges for بيوجعني / موقوف / ملاحظة,
+  a "removed" strip that restores them, and tap-to-open the how-to sheet.
+- Nav is now the site's drawer (hamburger in the header) instead of bottom tabs.

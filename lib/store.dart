@@ -56,6 +56,8 @@ class Store extends ChangeNotifier {
   final List<ChatMsg> chat = [];
   String subText = '';
   bool coachBusy = false;
+  /// Set by Root so the header can open the nav drawer.
+  void Function()? openMenu;
 
   Map<String, dynamic> defaults() => {
         'sex': 'm',

@@ -89,7 +89,7 @@ void main() {
     }
   });
 
-  testWidgets('root shell switches between the five tabs', (tester) async {
+  testWidgets('root shell switches tabs from the drawer', (tester) async {
     final st = await boot(tester);
     await tester.pumpWidget(MaterialApp(
       home: PalScope(
@@ -102,7 +102,9 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 60));
     expect(tester.takeException(), isNull);
-    for (final label in ['الأكل', 'السجل', 'المدرب', 'بياناتي', 'النهارده']) {
+    for (final label in ['التمارين', 'الأكل', 'السجل', 'المدرب', 'بياناتي', 'النهارده']) {
+      await tester.tap(find.byKey(const Key('menuBtn')).first);
+      await tester.pump(const Duration(milliseconds: 300));
       await tester.tap(find.text(tr(label)).last);
       await tester.pump(const Duration(milliseconds: 300));
       expect(tester.takeException(), isNull, reason: 'tab $label');

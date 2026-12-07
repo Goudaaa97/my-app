@@ -90,6 +90,26 @@ class TopBand extends StatelessWidget {
           TC('رفيق الحديد', size: 40, c: Colors.white),
           const SizedBox(width: 12),
           const Logo(size: 44),
+          const Spacer(),
+          if (st.openMenu != null)
+            GestureDetector(
+              key: const Key('menuBtn'),
+              onTap: st.openMenu,
+              child: Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(color: const Color(0xFF2C2E33), borderRadius: BorderRadius.circular(12)),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  for (var i = 0; i < 3; i++)
+                    Container(
+                      width: 20,
+                      height: 2.5,
+                      margin: const EdgeInsets.symmetric(vertical: 2.5),
+                      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(2)),
+                    ),
+                ]),
+              ),
+            ),
         ]),
         Padding(
           padding: const EdgeInsets.only(top: 10),

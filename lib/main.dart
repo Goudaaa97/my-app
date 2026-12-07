@@ -7,6 +7,7 @@ import 'extras.dart';
 import 'screens_auth.dart';
 import 'screens_coach.dart';
 import 'screens_food.dart';
+import 'screens_lib.dart';
 import 'screens_me.dart';
 import 'screens_today.dart';
 import 'store.dart';
@@ -110,9 +111,11 @@ class Root extends StatefulWidget {
 
 class _RootState extends State<Root> {
   String tab = 'day';
+  bool menu = false;
 
   static const List<List<String>> _tabs = [
     ['day', 'النهارده', '🏋️'],
+    ['lib', 'التمارين', '📚'],
     ['food', 'الأكل', '🍽️'],
     ['log', 'السجل', '📈'],
     ['ai', 'المدرب', '💬'],
@@ -122,6 +125,7 @@ class _RootState extends State<Root> {
   @override
   void initState() {
     super.initState();
+    widget.st.openMenu = () => setState(() => menu = true);
     widget.st.maybeOnboard();
     final req = widget.st.tabReq;
     if (req != null) {
@@ -148,6 +152,8 @@ class _RootState extends State<Root> {
   Widget _body() {
     final st = widget.st;
     switch (tab) {
+      case 'lib':
+        return LibTab(st);
       case 'food':
         return FoodTab(st);
       case 'log':
@@ -159,6 +165,71 @@ class _RootState extends State<Root> {
       default:
         return TodayTab(st);
     }
+  }
+
+  Widget _drawer(BuildContext context, Pal p) {
+    final st = widget.st;
+    return Stack(children: [
+      GestureDetector(onTap: () => setState(() => menu = false), child: Container(color: const Color(0x99000000))),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: Container(
+          width: MediaQuery.of(context).size.width * 0.8,
+          constraints: const BoxConstraints(maxWidth: 330),
+          color: p.bg,
+          child: SafeArea(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+                child: Row(children: [
+                  const Logo(size: 34),
+                  const SizedBox(width: 10),
+                  Expanded(child: TC('رفيق الحديد', size: 20, w: FontWeight.w800)),
+                  GestureDetector(
+                    onTap: () => setState(() => menu = false),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: p.panel),
+                      alignment: Alignment.center,
+                      child: const T('×', size: 20),
+                    ),
+                  ),
+                ]),
+              ),
+              Container(height: 1, color: p.line),
+              Expanded(
+                child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
+                  for (final t in _tabs)
+                    GestureDetector(
+                      onTap: () => setState(() {
+                        tab = t[0];
+                        menu = false;
+                      }),
+                      child: Container(
+                        color: tab == t[0] ? p.panel : Colors.transparent,
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                        child: Row(children: [
+                          Container(width: 5, height: 26, color: tab == t[0] ? _tabColor(t[0], p) : Colors.transparent),
+                          const SizedBox(width: 12),
+                          T(t[2], size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(child: T(t[1], size: 17, w: FontWeight.w700)),
+                        ]),
+                      ),
+                    ),
+                ]),
+              ),
+              if (st.signedIn)
+                Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: T('${st.saveState}', size: 12, c: p.mute),
+                ),
+            ]),
+          ),
+        ),
+      ),
+    ]);
   }
 
   @override
@@ -230,26 +301,9 @@ class _RootState extends State<Root> {
               ),
           ]),
         ),
-        Container(height: 1, color: p.line),
-        Container(
-          height: 62,
-          color: p.bg,
-          child: Row(children: _tabs.map((t) {
-            final on = tab == t[0];
-            return Expanded(
-              child: GestureDetector(
-                onTap: () => setState(() => tab = t[0]),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Container(width: 30, height: 3, color: on ? _tabColor(t[0], p) : Colors.transparent),
-                  T(t[2], size: 20, c: on ? p.ink : p.mute),
-                  TC(t[1], size: 12, w: FontWeight.w800, c: on ? p.ink : p.mute),
-                ]),
-              ),
-            );
-          }).toList()),
-        ),
         SizedBox(height: MediaQuery.of(context).padding.bottom),
       ]),
+      if (menu) Positioned.fill(child: _drawer(context, p)),
       if (st.onb >= 0) Positioned.fill(child: Onboarding(st)),
       if (st.tour >= 0)
         Positioned.fill(
