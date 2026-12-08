@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
 import 'data.dart';
+import 'health_summary.dart';
 
 class Sug {
   final String w;
@@ -24,6 +25,14 @@ class ChatMsg {
 
 Map<String, dynamic> _deep(Map<String, dynamic> m) => jsonDecode(jsonEncode(m)) as Map<String, dynamic>;
 double num_(dynamic v) => dbl(v);
+
+
+/// بيشيل مجموعة واحدة من قايمة المجموعات ويرجّع قايمة جديدة.
+/// بيسيب مجموعة واحدة على الأقل، وأي رقم برّه المدى مش بيعمل حاجة.
+List<Map<String, dynamic>> dropSetAt(List<Map<String, dynamic>> sets, int i) {
+  if (sets.length <= 1 || i < 0 || i >= sets.length) return List.of(sets);
+  return List.of(sets)..removeAt(i);
+}
 
 class Store extends ChangeNotifier {
   late SharedPreferences sp;
@@ -99,6 +108,7 @@ class Store extends ChangeNotifier {
     } catch (_) {}
     ensureJobGym(P);
     themeMode = sp.getString('theme') ?? 'dark';
+    sendHealthToCoach = sp.getBool(kHealthConsentKey) ?? kHealthSendDefault;
     signedIn = Api.access != null && Api.refresh != null;
     notifyListeners();
     if (signedIn) {
@@ -169,6 +179,16 @@ class Store extends ChangeNotifier {
       P = np;
       ensureJobGym(P);
       cur = (cu.isNotEmpty && cu[0] is Map) ? ((cu[0] as Map)['data'] as Map?)?.cast<String, dynamic>() : null;
+      {
+        final dr = P['dr'];
+        if (dr is Map) {
+          final d = dr[_dkey(((P['idx'] as num?)?.toInt() ?? 0), P['plan'] as String?)];
+          if (d is Map &&
+              num_(d['savedAt']) > num_((cur ?? const {})['savedAt'])) {
+            cur = _deep(Map<String, dynamic>.from(d));
+          }
+        }
+      }
       ses = se.whereType<Map>().map((e) => (e['data'] as Map).cast<String, dynamic>()).toList();
       food = {};
       for (final r in fo.whereType<Map>()) {
@@ -301,6 +321,7 @@ class Store extends ChangeNotifier {
   void flushNow() => flushSaves();
 
   void persist(String what) {
+    stashCur();
     saveLocal();
     final uid = Api.uid;
     if (!signedIn || uid == null) {
@@ -504,16 +525,49 @@ class Store extends ChangeNotifier {
     };
   }
 
+  String _dkey([int? d, String? pl]) =>
+      '${pl ?? P['plan']}:${d ?? ((P['idx'] as num?)?.toInt() ?? 0)}';
+
+  /// keeps whatever is typed right now so switching day/tab/plan never loses it
+  void stashCur() {
+    final c = cur;
+    if (c == null) return;
+    c['savedAt'] = DateTime.now().millisecondsSinceEpoch;
+    final dr = (P['dr'] is Map)
+        ? Map<String, dynamic>.from(P['dr'] as Map)
+        : <String, dynamic>{};
+    dr[_dkey((c['day'] as num?)?.toInt(), c['plan'] as String?)] = c;
+    P['dr'] = dr;
+  }
+
+  bool useDraft() {
+    final dr = P['dr'];
+    if (dr is! Map) return false;
+    final d = dr[_dkey()];
+    if (d is! Map) return false;
+    cur = _deep(Map<String, dynamic>.from(d));
+    return true;
+  }
+
+  bool hasNums() => ((cur?['ex'] as List?) ?? []).whereType<Map>().any(
+      (e) => ((e['sets'] as List?) ?? []).whereType<Map>().any((t) => '${t['w'] ?? ''}'.isNotEmpty || '${t['r'] ?? ''}'.isNotEmpty));
+
   void newCurIfNeeded() {
-    if (cur == null || cur!['plan'] != P['plan']) newCur();
+    if (cur == null || cur!['plan'] != P['plan']) {
+      if (!useDraft()) newCur();
+    }
   }
 
   void chooseDay(int i) {
+    if (i == ((P['idx'] as num?)?.toInt() ?? 0) && cur != null) return;
+    stashCur();
     P['idx'] = i;
     persist('p');
-    newCur();
+    final rest = useDraft();
+    if (!rest) newCur();
     persist('c');
     bump();
+    if (rest && hasNums()) say('أرقام اليوم ده زي ما سيبتها ✓');
   }
 
   List<Map<String, dynamic>> setsOf(Map ex) => ((ex['sets'] as List?) ?? []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
@@ -550,6 +604,16 @@ class Store extends ChangeNotifier {
     final a = ex['sets'] as List;
     final l = a.isEmpty ? null : a.last as Map;
     a.add(_set((l?['w'] ?? '').toString()));
+    persist('c');
+    bump();
+  }
+
+  /// يشيل مجموعة واحدة بس (زي زر الحذف اللي جنب كل مجموعة في الموقع).
+  void removeSet(Map<String, dynamic> ex, int i) {
+    final cur = setsOf(ex);
+    final next = dropSetAt(cur, i);
+    if (next.length == cur.length) return;
+    ex['sets'] = next;
     persist('c');
     bump();
   }
@@ -633,6 +697,8 @@ class Store extends ChangeNotifier {
         }
       }());
     }
+    final dr0 = P['dr'];
+    if (dr0 is Map) dr0.remove(_dkey((c['day'] as num?)?.toInt(), c['plan'] as String?));
     P['idx'] = (((c['day'] as num?)?.toInt() ?? 0) + 1) % nSess();
     cur = null;
     persist('p');
@@ -648,7 +714,7 @@ class Store extends ChangeNotifier {
   // ---------------- food ----------------
   List<Map<String, dynamic>> foodToday() => (food[todayKey()] ?? []).whereType<Map>().map((e) => e.cast<String, dynamic>()).toList();
 
-  void addFood(String n, double k, double p) {
+  void addFood(String n, double k, double p, {double? g, double? c}) {
     final d = todayKey();
     final a = food.putIfAbsent(d, () => <dynamic>[]);
     final before = foodToday().fold(0.0, (s, x) => s + num_(x['p']));
@@ -656,6 +722,8 @@ class Store extends ChangeNotifier {
       'n': n.length > 80 ? n.substring(0, 80) : n,
       'k': k.round(),
       'p': p.round(),
+      if (c != null) 'c': c.round(),
+      if (g != null && g > 0) 'g': g.round(),
       'at': DateTime.now().millisecondsSinceEpoch,
     });
     persist('f:$d');
@@ -786,6 +854,81 @@ class Store extends ChangeNotifier {
     food[d] = n;
     persist('f:$d');
     bump();
+  }
+
+  // ---- per-item swap (same behaviour as the site) ----
+  static const List<List<String>> _fclsRaw = [
+    [r'زيت|زبدة|سمنة|طحينة|مايونيز|مكسرات|لوز|فندق|فول سوداني|زيتون', 'fat'],
+    [r'سكر|عسل|شوكولاتة|بسكويت|كيك|بسبوسة|كنافة|قطايف|بقلاوة|آيس|حلاوة|مربى|مهلبية|رز باللبن|أم علي', 'sweet'],
+    [r'لبن|زبادي|رايب|جبنة|قريش', 'dairy'],
+    [r'فراخ|لحمة|لحم|سمك|تونة|بيض|بروتين|كبدة|سجق|كفتة|جمبري|بسطرمة|لانشون|حلوم|ديك|بط|حمام|فسيخ|رنجة|شاورما|برجر', 'protein'],
+    [r'عيش|رز|مكرونة|شوفان|توست|بطاطس|كورن|فطير|مخبوز|بقسماط|كسكس|فريك|برغل|بيتزا', 'carb'],
+    [r'موز|تفاح|برتق|يوسفي|تين|بلح|خوخ|مشمش|عنب|فراولة|مانجا|جوافة|بطيخ|كانتالوب|رمان|كمثرى|أفوكادو', 'fruit'],
+    [r'سلطة|خيار|طماطم|جرجير|بامية|كوسة|ملوخية|سبانخ|باذنجان|طرشي|مخلل|خضار|بسلة|فاصوليا|قلقاس|شوربة|بصل|فلفل', 'veg'],
+  ];
+
+  String fclass(String n) {
+    for (final p in _fclsRaw) {
+      if (RegExp(p[0]).hasMatch(n)) return p[1];
+    }
+    return 'dish';
+  }
+
+  Map<String, dynamic>? swapOf(int mi, String name) {
+    final m = P['itemSwaps'];
+    if (m is Map) {
+      final v = m['$mi|$name'];
+      if (v is Map) return v.cast<String, dynamic>();
+    }
+    return null;
+  }
+
+  /// Picks a same-class, close-calorie replacement for one item of meal [mi].
+  /// Returns the new food name, or null when nothing fits.
+  String? swapItem(int mi, String name, double k, double p, List<Map<String, dynamic>> foods) {
+    final cls = fclass(name);
+    final inPlan = <String>{};
+    for (final m in buildPlan(P)) {
+      for (final x in m.items) {
+        inPlan.add(x.n);
+      }
+    }
+    final swaps = (P['itemSwaps'] is Map) ? (P['itemSwaps'] as Map).cast<String, dynamic>() : <String, dynamic>{};
+    final used = <String>{};
+    for (final v in swaps.values) {
+      if (v is Map) used.add((v['n'] ?? '').toString());
+    }
+    final tol = k * 0.18 > 25 ? k * 0.18 : 25.0;
+    final cands = foods.where((f) {
+      final g = num_(f['g']);
+      final kk = num_(f['k']);
+      if (g <= 0 || kk <= 0) return false;
+      final nm = (f['n'] ?? '').toString();
+      if (fclass(nm) != cls) return false;
+      if ((kk - k).abs() > tol) return false;
+      if (inPlan.contains(nm) || used.contains(nm)) return false;
+      return true;
+    }).toList();
+    if (cands.isEmpty) return null;
+    double score(Map<String, dynamic> f) => (num_(f['k']) - k).abs() + (num_(f['p']) - p).abs() * 3;
+    cands.sort((a, b) => score(a).compareTo(score(b)));
+    final key = '$mi|$name';
+    var idx = 0;
+    final cur = swaps[key];
+    if (cur is Map) {
+      final at = cands.indexWhere((f) => (f['n'] ?? '').toString() == (cur['n'] ?? '').toString());
+      if (at >= 0) idx = (at + 1) % cands.length;
+    }
+    final f = cands[idx];
+    swaps[key] = {
+      'n': '${f['n']} (${num_(f['g']).round()} جم)',
+      'k': num_(f['k']),
+      'p': num_(f['p']),
+    };
+    P['itemSwaps'] = swaps;
+    persist('p');
+    bump();
+    return (f['n'] ?? '').toString();
   }
 
   void swapMeal(int i) {
@@ -986,7 +1129,9 @@ class Store extends ChangeNotifier {
         hist.add({'role': m.me ? 'user' : 'assistant', 'content': m.text});
       }
       hist.add({'role': 'user', 'content': q});
-      final t = await coachCall(ctxText(), hist, true);
+      if (health.isEmpty && sendHealthToCoach) await loadHealth();
+      final t = await coachCall(
+          promptWithHealth(ctxText(), health, sendToCoach: sendHealthToCoach), hist, true);
       out.text = t.isEmpty ? 'تمام.' : t;
     } on ApiError catch (e) {
       out.text = aiErr(e);
@@ -997,8 +1142,57 @@ class Store extends ChangeNotifier {
     bump();
   }
 
+  /// ملخص داتا الساعة (آخر ٧ أيام) — بيتحط في برومبت المدرب وبيتعرض في «حسابي».
+  HealthSummary health = const HealthSummary([]);
+
+  /// موافقة إرسال ملخص الساعة للمدرب. مقفولة افتراضيًا، والمزامنة والملخص المحلي شغالين برضه.
+  bool sendHealthToCoach = kHealthSendDefault;
+
+  Future<void> setSendHealthToCoach(bool v) async {
+    sendHealthToCoach = v;
+    bump();
+    await sp.setBool(kHealthConsentKey, v);
+  }
+
+  Future<void> loadHealth({int days = 7}) async {
+    if (!signedIn) return;
+    try {
+      final rows = await Api.get('health_samples', 'select=day,metric,value&order=day.desc&limit=${days * 8}');
+      health = HealthSummary.fromRows(
+          rows.whereType<Map>().map((e) => e.cast<String, dynamic>()).toList());
+      bump();
+    } catch (_) {}
+  }
+
   // ---------------- InBody report ----------------
   Map<String, dynamic>? get ib => (P['ib'] is Map) ? (P['ib'] as Map).cast<String, dynamic>() : null;
+
+  /// The state right before the last InBody report was applied (before/after + revert).
+  Map<String, dynamic>? get ibPrev => (P['ibPrev'] is Map) ? (P['ibPrev'] as Map).cast<String, dynamic>() : null;
+
+  void revertIb() {
+    final pv = ibPrev;
+    if (pv == null) return;
+    P['ib'] = pv['ib'];
+    P['ibOff'] = pv['ibOff'] == true;
+    if (pv['w'] != null) P['w'] = pv['w'];
+    final wd = (pv['wd'] ?? '').toString();
+    if (wd.isNotEmpty) {
+      P['weights'] = ((P['weights'] as List?) ?? <dynamic>[])
+          .whereType<Map>()
+          .where((e) => e['d'] != wd)
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+      P['ibs'] = ((P['ibs'] as List?) ?? <dynamic>[])
+          .whereType<Map>()
+          .where((e) => e['at'] != pv['at'])
+          .map((e) => e.cast<String, dynamic>())
+          .toList();
+    }
+    P['ibPrev'] = null;
+    persist('p');
+    bump();
+  }
   bool get ibOn => ibNow(P) != null;
 
   void setIbOff(bool off) {
@@ -1031,7 +1225,7 @@ class Store extends ChangeNotifier {
           'بيانات الشخص للمراجعة: ${P['sex'] == 'm' ? 'ذكر' : 'أنثى'}، ${P['age']} سنة، طوله ${P['h']} سم، هدفه: $goal.\n'
           'لو الصورة مش تقرير مكونات جسم أو مش مقرية، رجّع {"ok":false,"reason":"سبب قصير"}.\n'
           'غير كده رجّع JSON بس بالشكل ده:\n'
-          '{"ok":true,"date":"YYYY-MM-DD أو null","weight_kg":رقم,"body_fat_pct":رقم,"body_fat_kg":رقم,"ffm_kg":رقم,"smm_kg":رقم,"bmr_kcal":رقم,"visceral_fat":رقم,"inbody_score":رقم,"notes":["..."]}\n'
+          '{"ok":true,"date":"YYYY-MM-DD أو null","height_cm":رقم,"age":رقم,"weight_kg":رقم,"body_fat_pct":رقم,"body_fat_kg":رقم,"ffm_kg":رقم,"smm_kg":رقم,"bmr_kcal":رقم,"visceral_fat":رقم,"water_kg":رقم,"minerals_kg":رقم,"inbody_score":رقم,"notes":["..."]}\n'
           'ffm_kg = Fat Free Mass أو Lean Body Mass. smm_kg = Skeletal Muscle Mass. أي رقم مش مكتوب في التقرير اكتبه null وما تخمّنش.\n'
           'notes: من 3 لـ 5 ملاحظات قصيرة بالعامية المصرية: رأيك في نسبة الدهون والعضل لسنه ونوعه، الدهون الحشوية، توازن الجسم لو مكتوب، وإيه أهم حاجة يركز عليها في الأكل والتمرين لهدفه. من غير تشخيص طبي.';
       final t = await coachCall(
@@ -1085,11 +1279,26 @@ class Store extends ChangeNotifier {
         'bmr': numOr(r['bmr_kcal'], 700, 4000),
         'vf': numOr(r['visceral_fat'], 1, 30),
         'score': numOr(r['inbody_score'], 10, 120),
+        'h': numOr(r['height_cm'], 120, 230),
+        'age': numOr(r['age'], 10, 100),
+        'water': numOr(r['water_kg'], 5, 80),
+        'minerals': numOr(r['minerals_kg'], 0.5, 12),
         'notes': ((r['notes'] as List?) ?? <dynamic>[])
             .map((x) => x.toString().length > 240 ? x.toString().substring(0, 240) : x.toString())
             .take(6)
             .toList(),
         'at': DateTime.now().millisecondsSinceEpoch,
+      };
+      final k0 = calc(P);
+      P['ibPrev'] = {
+        'ib': P['ib'],
+        'ibOff': P['ibOff'],
+        'w': P['w'],
+        't': k0.t,
+        'p': k0.p,
+        'f': k0.f,
+        'wd': d,
+        'at': rec['at'],
       };
       final prev = ((P['ibs'] as List?) ?? <dynamic>[])
           .whereType<Map>()
@@ -1100,6 +1309,9 @@ class Store extends ChangeNotifier {
       P['ib'] = rec;
       P['ibOff'] = false;
       P['w'] = w;
+      // the report is the source of truth for height and age too (not only when empty)
+      if (rec['h'] != null) P['h'] = rec['h'];
+      if (rec['age'] != null) P['age'] = rec['age'];
       final wl = ((P['weights'] as List?) ?? <dynamic>[])
           .whereType<Map>()
           .map((e) => e.cast<String, dynamic>())

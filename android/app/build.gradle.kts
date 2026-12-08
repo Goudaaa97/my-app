@@ -22,7 +22,9 @@ val keystoreProps = Properties().apply {
 
 android {
     namespace = "app.rafiq.elhadid"
-    compileSdk = flutter.compileSdkVersion
+    // Health Connect package (phase 2) needs compileSdk 37; Flutter 3.50 defaults to 36.
+    // Pinned explicitly so a Flutter upgrade cannot silently drop it.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
@@ -35,8 +37,10 @@ android {
     defaultConfig {
         applicationId = "app.rafiq.elhadid"
         // Same floor and target as the Kotlin v0.11 build.
-        minSdk = 24
-        targetSdk = 34
+        // Health Connect package (health 14) declares minSdk 26; a lower app floor fails the manifest merge.
+        minSdk = 26
+        // Google Play requires new apps and updates to target API 36 from 31 Aug 2026.
+        targetSdk = 36
         // versionCode 11 / versionName 0.11.0, from pubspec.yaml (version: 0.11.0+11).
         // Do not use --split-per-abi: it rewrites versionCode to 1000 * abi and we
         // want the same 11 as the Kotlin build so the update installs over it.

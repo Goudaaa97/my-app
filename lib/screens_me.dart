@@ -10,6 +10,7 @@ import 'extras.dart';
 import 'figure.dart';
 import 'screens_food.dart' show movAvg;
 import 'screens_today.dart' show TopBand, Divider1, PAD;
+import 'health_sync.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -395,7 +396,12 @@ class _MeTabState extends State<MeTab> {
                     ['الجسم من غير دهون', r['lbm'], 'كجم', Grn],
                     ['الحرق الأساسي', r['bmr'], 'سعرة', Yel],
                     ['الدهون الحشوية', r['vf'], 'مستوى', Red],
+                    ['ماء الجسم', r['water'], 'كجم', Blue],
+                    ['المعادن', r['minerals'], 'كجم', Yel],
+                    ['الطول', r['h'], 'سم', Grn],
+                    ['السن', r['age'], 'سنة', Blue],
                   ].where((c) => c[1] != null).toList();
+                  final noHeight = r['h'] == null;
                   final notes = ((r['notes'] as List?) ?? const []).map((e) => e.toString()).toList();
                   return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     T('آخر تقرير: ${r['d']}', size: 13, c: p.mute),
@@ -411,6 +417,11 @@ class _MeTabState extends State<MeTab> {
                           ]),
                         ),
                     ]),
+                    if (noHeight)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: T('التقرير ده مفيهوش طول، فالطول في بياناتك سايب زي ما هو.', size: 13, c: p.mute),
+                      ),
                     if (notes.isNotEmpty) ...[
                       Padding(
                         padding: const EdgeInsets.only(top: 12, bottom: 4),
@@ -418,6 +429,37 @@ class _MeTabState extends State<MeTab> {
                       ),
                       BulletList(notes, size: 15),
                     ],
+                    if (st.ibPrev != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Container(
+                          decoration: BoxDecoration(color: p.panel, borderRadius: BorderRadius.circular(12)),
+                          padding: const EdgeInsets.all(10),
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            TC('قبل وبعد', size: 15, w: FontWeight.w800),
+                            const SizedBox(height: 6),
+                            Row(children: [
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  T('قبل', size: 12, c: p.mute),
+                                  T('${fmt(dbl(st.ibPrev!['t']))} سعرة · ${fmt(dbl(st.ibPrev!['p']))} بروتين', size: 14),
+                                ]),
+                              ),
+                              Expanded(
+                                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                  T('بعد', size: 12, c: p.mute),
+                                  T('${fmt((calc(st.P).t / 10).round() * 10.0)} سعرة · ${fmt(calc(st.P).p)} بروتين', size: 14, w: FontWeight.w700),
+                                ]),
+                              ),
+                            ]),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: ChipBtn('رجّع القديم', onClick: () => setState(() => st.revertIb())),
+                            ),
+                          ]),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
                       child: Wrap(spacing: 6, runSpacing: 6, children: [
@@ -436,6 +478,10 @@ class _MeTabState extends State<MeTab> {
                   ),
               ]),
             ),
+            const SizedBox(height: 14),
+            const HealthConnectCard(),
+            const SizedBox(height: 14),
+            WeeklyHealthCard(st),
             const SizedBox(height: 14),
             Panel(
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -538,3 +584,176 @@ class _MeTabState extends State<MeTab> {
   }
 }
 
+
+
+/// كارت Health Connect: صلاحية + مزامنة آخر ٧ أيام.
+class HealthConnectCard extends StatefulWidget {
+  const HealthConnectCard({super.key});
+
+  @override
+  State<HealthConnectCard> createState() => _HealthConnectCardState();
+}
+
+class _HealthConnectCardState extends State<HealthConnectCard> {
+  bool _busy = false;
+  bool? _avail;
+  bool _ok = false;
+  String _msg = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    final a = await HealthSync.available();
+    final g = a ? await HealthSync.granted() : false;
+    if (!mounted) return;
+    setState(() {
+      if (_ok && !g) {
+        _msg = 'الصلاحية اتشالت من إعدادات Health Connect، فالمزامنة وقفت. '
+            'لو رجّعتها من الإعدادات، اضغط «مزامنة آخر ٧ أيام».';
+      }
+      _avail = a;
+      _ok = g;
+    });
+  }
+
+  Future<void> _connect() async {
+    setState(() {
+      _busy = true;
+      _msg = '';
+    });
+    final ok = await HealthSync.ask();
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _ok = ok;
+      _msg = ok ? 'تمام، مسموح للتطبيق يقرا من Health Connect.' : 'مفيش صلاحية. تقدر تديها من إعدادات Health Connect.';
+    });
+  }
+
+  Future<void> _sync() async {
+    setState(() {
+      _busy = true;
+      _msg = '';
+    });
+    try {
+      final n = await HealthSync.sync(days: 7);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _msg = n < 0
+            ? 'محتاج صلاحية Health Connect الأول.'
+            : (n == 0 ? 'مفيش بيانات في آخر ٧ أيام.' : 'اترفع $n صف من آخر ٧ أيام.');
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _msg = 'مش عارف أزامن دلوقتي. جرّب تاني.';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = _avail;
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TC('Health Connect', size: 18, w: FontWeight.w800),
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 8),
+          child: T(
+            a == null
+                ? 'بنتأكد من الجهاز…'
+                : (a
+                    ? 'التطبيق بيقرا خطواتك ونبضك ونومك ووزنك وسعراتك، ومبيكتبش حاجة في Health Connect. مفيش ضغط دم خالص.'
+                    : 'Health Connect مش متاح على الجهاز ده.'),
+            size: 13,
+          ),
+        ),
+        if (a == true)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: T(
+              'ملخص الساعة بيتفضل على جهازك، ومش بيتبعت للمدرب غير لو فعّلته بنفسك من «ملخص الأسبوع» تحت. '
+              'لو صلاحية Health Connect اتشالت من إعدادات الجهاز، المزامنة بتقف لوحدها.',
+              size: 12,
+            ),
+          ),
+        if (a == true)
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            Btn(_busy ? 'لحظة…' : (_ok ? 'مزامنة آخر ٧ أيام' : 'اربط Health Connect'),
+                onClick: _busy ? () {} : (_ok ? _sync : _connect)),
+            if (_ok) ChipBtn('متزامن', on: true, onClick: _refresh),
+          ]),
+        if (_msg.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: T(_msg, size: 13),
+          ),
+      ]),
+    );
+  }
+}
+
+
+/// ملخص أسبوعي لبيانات الساعة.
+class WeeklyHealthCard extends StatelessWidget {
+  final Store st;
+  const WeeklyHealthCard(this.st, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final h = st.health;
+    return Panel(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        TC('ملخص الأسبوع', size: 18, w: FontWeight.w800),
+        Padding(
+          padding: const EdgeInsets.only(top: 2, bottom: 8),
+          child: T(h.headline, size: 13),
+        ),
+        for (final f in h.flags)
+          Padding(padding: const EdgeInsets.only(bottom: 4), child: T('• $f', size: 13)),
+        if (!h.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: T('${h.daysWithData} يوم فيه بيانات من آخر ٧ أيام.', size: 13),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: T(
+            st.sendHealthToCoach
+                ? 'لو فعّلتها: وقت ما تطلب من المدرب رأي في يومك، بيوصله متوسط آخر ٧ أيام من الساعة — '
+                    'الخطوات، النوم، نبض الراحة، سعرات النشاط، وتغيّر الوزن — ومش بيوصله أي حاجة تانية من جهازك.'
+                : 'الملخص ده ليك على جهازك، ومش بيتبعت لحد. لو عايز المدرب يشوفه وقت ما تطلب منه رأي في يومك، '
+                    'فعّل الخيار ده — هيوصله متوسط آخر ٧ أيام من الساعة بس (خطوات، نوم، نبض الراحة، سعرات، تغيّر الوزن). '
+                    'المزامنة والملخص شغالين سواء فعّلته ولا لأ.',
+            size: 12,
+          ),
+        ),
+        Row(children: [
+          Expanded(
+            child: T(
+              st.sendHealthToCoach
+                  ? 'المدرب بيشوف ملخص الساعة'
+                  : 'خلّي المدرب يشوف ملخص الساعة',
+              size: 13,
+              w: FontWeight.w700,
+            ),
+          ),
+          Switch(
+            value: st.sendHealthToCoach,
+            onChanged: (v) => st.setSendHealthToCoach(v),
+          ),
+        ]),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Btn('حدّث من Health Connect', onClick: () => st.loadHealth()),
+        ),
+      ]),
+    );
+  }
+}

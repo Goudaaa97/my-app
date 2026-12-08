@@ -383,7 +383,25 @@ class _TodayTabState extends State<TodayTab> {
               c: p.mute,
             ),
           ),
-          ...List.generate(sets.length, (j) => _setRow(context, st, e, sets[j], j, ee, g)),
+          ...List.generate(
+              sets.length,
+              (j) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Expanded(child: _setRow(context, st, e, sets[j], j, ee, g)),
+                    if (sets.length > 1)
+                      GestureDetector(
+                        onTap: () {
+                          setState(() => st.removeSet(e, j));
+                          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                            content: Text('اتمسحت المجموعة'),
+                            duration: Duration(seconds: 2),
+                          ));
+                        },
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 4, top: 10),
+                          child: T('✕', size: 16, w: FontWeight.w700, c: p.mute),
+                        ),
+                      ),
+                  ])),
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -402,7 +420,27 @@ class _TodayTabState extends State<TodayTab> {
               const SizedBox(width: 8),
               T('·', size: 14, c: p.mute),
               const SizedBox(width: 8),
-              GestureDetector(onTap: () => setState(() => st.swapEx(e)), child: const T('بدّل التمرين', size: 14, w: FontWeight.w600, c: Blue)),
+              GestureDetector(
+                onTap: () async {
+                  final has = (e['sets'] as List).any((x) => ((x['w'] ?? '').toString().trim().isNotEmpty) || ((x['r'] ?? '').toString().trim().isNotEmpty));
+                  if (has) {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        content: const T('عندك أرقام مسجّلة في التمرين ده. لو بدّلته الأرقام هتتمسح. تبدّله؟', size: 15),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const T('لأ', size: 14)),
+                          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const T('أيوه، بدّله', size: 14)),
+                        ],
+                      ),
+                    );
+                    if (ok != true) return;
+                    if (!mounted) return;
+                  }
+                  setState(() => st.swapEx(e));
+                },
+                child: const T('بدّل التمرين', size: 14, w: FontWeight.w600, c: Blue),
+              ),
             ]),
           ),
         ]),

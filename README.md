@@ -1,3 +1,10 @@
+
+## versionCode rule (read this first)
+The published APK on the site is **0.19.3, versionCode 30** (site build 31). Android refuses to
+install a build whose versionCode is lower than the installed one, so **every future build must keep
+versionCode above 30**. This tree is pinned to **0.24.0+40** (versionCode 40) for that reason.
+If you bump the version, only go up: `pubspec.yaml` (`version:`), `lib/version.dart`
+(`kAppVersion`, `kAppBuild`) and `test/health_manifest_test.dart` must all match.
 # رفيق الحديد — تطبيق Flutter (v0.11)
 
 نسخة Flutter مطابقة لتطبيق أندرويد الأصلي (Kotlin v0.11) لموقع https://rafiq-elhadid.app

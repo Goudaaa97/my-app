@@ -69,7 +69,7 @@ class _FoodTabState extends State<FoodTab> {
     return [
       for (final f in hits)
         InkWell(
-          onTap: () => setState(() => st.addFood((f['n'] ?? '').toString(), num_(f['k']), num_(f['p']))),
+          onTap: () => _logFood(f),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(children: [
@@ -87,6 +87,55 @@ class _FoodTabState extends State<FoodTab> {
         ),
       const Divider1(),
     ];
+  }
+
+  Future<void> _logFood(Map<String, dynamic> f) async {
+    final st = widget.st;
+    final p = palOf(context);
+    final name = (f['n'] ?? '').toString();
+    final g0 = num_(f['g']);
+    final k0 = num_(f['k']);
+    final p0 = num_(f['p']);
+    final c0 = num_((f['pp'] is Map ? (f['pp'] as Map)['c'] : null) ?? 0);
+    if (g0 <= 0) {
+      setState(() => st.addFood(name, k0, p0));
+      return;
+    }
+    final ctl = TextEditingController(text: g0.round().toString());
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
+        final g = double.tryParse(ctl.text.trim()) ?? g0;
+        final kk = k0 * g / g0, pp = p0 * g / g0, cc = c0 * g / g0;
+        return AlertDialog(
+          backgroundColor: p.panel,
+          title: T(name, size: 16, w: FontWeight.w800, c: p.ink),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            T('الحصة الستاندرد ${g0.round()} جم = ${k0.round()} سعرة', size: 12, c: p.mute),
+            const SizedBox(height: 8),
+            TextField(
+              controller: ctl,
+              keyboardType: TextInputType.number,
+              style: TextStyle(color: p.ink),
+              decoration: const InputDecoration(labelText: 'الجرام (فاضية = الحصة الستاندرد)'),
+              onChanged: (_) => setD(() {}),
+            ),
+            const SizedBox(height: 10),
+            T('${kk.round()} سعرة · ${pp.round()} بروتين · ${cc.round()} كارب', size: 14, w: FontWeight.w700, c: p.ink),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: T('إلغاء', size: 13, c: p.mute)),
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                setState(() => st.addFood(g == g0 ? name : '$name (${g.round()} جم)', kk, pp, g: g, c: cc));
+              },
+              child: T('سجّل', size: 14, w: FontWeight.w700, c: p.ink),
+            ),
+          ],
+        );
+      }),
+    );
   }
 
   @override
@@ -139,7 +188,7 @@ class _FoodTabState extends State<FoodTab> {
                   padding: const EdgeInsets.symmetric(vertical: 4),
                   child: Row(children: [
                     Expanded(child: T((x['n'] ?? '').toString(), size: 15)),
-                    T('${fmt(num_(x['k']))} سعرة · ${fmt(num_(x['p']))} جم', size: 15, w: FontWeight.w600),
+                    T('${fmt(num_(x['k']))} سعرة · ${fmt(num_(x['p']))} بروتين${num_(x['c']) > 0 ? ' · ${fmt(num_(x['c']))} كارب' : ''}${num_(x['g']) > 0 ? ' · ${fmt(num_(x['g']))} جم' : ''}', size: 13, w: FontWeight.w600),
                     GestureDetector(
                       onTap: () => setState(() => st.delFood(i)),
                       child: SizedBox(width: 36, height: 36, child: Center(child: T('×', size: 20, c: p.mute))),
@@ -219,6 +268,38 @@ class _FoodTabState extends State<FoodTab> {
             ),
             ...List.generate(plan.length, (i) {
               final m = plan[i];
+              final rows = <Widget>[];
+              var mk = 0.0, mp = 0.0;
+              for (final x in m.items) {
+                final sw = st.swapOf(i, x.n);
+                final nm = sw == null ? x.n : (sw['n'] ?? x.n).toString();
+                final kk = sw == null ? x.k : num_(sw['k']);
+                final pp = sw == null ? x.p : num_(sw['p']);
+                mk += kk;
+                mp += pp;
+                rows.add(Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 3),
+                  child: Row(children: [
+                    Expanded(child: T('•  $nm', size: 16)),
+                    if (foods != null)
+                      GestureDetector(
+                        onTap: () {
+                          final r = st.swapItem(i, x.n, x.k, x.p, foods!);
+                          setState(() {});
+                          if (r == null && mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('مفيش بديل قريب بنفس السعرات')),
+                            );
+                          }
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: T('بدّل', size: 12, c: Grn),
+                        ),
+                      ),
+                  ]),
+                ));
+              }
               return Padding(
                 padding: const EdgeInsets.only(bottom: 10),
                 child: BorderCard(
@@ -227,10 +308,10 @@ class _FoodTabState extends State<FoodTab> {
                       Expanded(child: TC('${m.n} · ', size: 18, w: FontWeight.w800)),
                       Expanded(child: TC(m.o, size: 18, w: FontWeight.w800, c: Grn)),
                     ]),
-                    TC('${fmt(m.k)} سعرة · ${fmt(m.p)} جم بروتين', size: 15, w: FontWeight.w800),
+                    TC('${fmt(mk)} سعرة · ${fmt(mp)} جم بروتين', size: 15, w: FontWeight.w800),
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 6),
-                      child: BulletList(m.items.map((x) => x.n).toList(), size: 16),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: rows),
                     ),
                     Wrap(spacing: 6, runSpacing: 6, children: [
                       ChipBtn('أكلتها ✓ سجّلها', onClick: () => setState(() => st.addFood('${m.n} (من الخطة)', m.k, m.p))),
