@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "929910824424",
+    "project_id": "rafiq-elhadid",
+    "storage_bucket": "rafiq-elhadid.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:929910824424:android:3d52e9f874e51b61a3d85d",
+        "android_client_info": {
+          "package_name": "app.rafiq.elhadid"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAoZDs9ZrQL27G6ZAul6m8g9Y4dKgwiKI0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

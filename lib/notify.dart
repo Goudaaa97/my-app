@@ -222,6 +222,22 @@ class Notify {
     await _fire(Rem.win, title, body, at);
   }
 
+  /// إشعار جاي من السيرفر (بث الأدمن) — بيتعرض بنفس ستايل إشعارات التطبيق
+  static Future<void> showPush(String title, String body) async {
+    await init();
+    const details = AndroidNotificationDetails(
+      'rafiq_push',
+      'رسايل رفيق الحديد',
+      channelDescription: 'رسايل بتيجي من إدارة التطبيق',
+      importance: Importance.high,
+      priority: Priority.high,
+      styleInformation: BigTextStyleInformation(''),
+    );
+    try {
+      await _p.show(9001, title, body, const NotificationDetails(android: details));
+    } catch (_) {}
+  }
+
   static Future<void> _onTap(String? payload) async {
     // المستخدم دُس على الإشعار = اتعامل معاه
     if (payload == null) return;

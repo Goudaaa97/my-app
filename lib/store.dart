@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'api.dart';
+import 'push.dart';
 import 'data.dart';
 import 'health_summary.dart';
 
@@ -197,6 +198,7 @@ class Store extends ChangeNotifier {
       newCurIfNeeded();
       saveLocal();
       signedIn = true;
+      Push.sync();
       if (retryP) persist('p');
       maybeOnboard();
     } on ApiError catch (e) {
@@ -249,6 +251,7 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    await Push.clear();
     await flushSaves();
     Api.access = null;
     Api.refresh = null;

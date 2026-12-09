@@ -5,6 +5,8 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    // Firebase Cloud Messaging: بيقرا google-services.json اللي في نفس المجلد
+    id("com.google.gms.google-services")
 }
 
 // Release signing is read from android/key.properties, which is NOT in the repo.

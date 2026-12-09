@@ -10,6 +10,7 @@ import 'screens_food.dart';
 import 'screens_lib.dart';
 import 'screens_me.dart';
 import 'screens_today.dart';
+import 'push.dart';
 import 'store.dart';
 import 'theme.dart';
 
@@ -22,6 +23,8 @@ Future<void> main() async {
   wireEffects(st);
   await Reminder.init();
   await Reminder.schedule();
+  await Push.init();
+  if (st.signedIn) Push.sync();
   runApp(RafiqApp(st));
 }
 
