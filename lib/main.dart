@@ -13,6 +13,7 @@ import 'screens_today.dart';
 import 'push.dart';
 import 'store.dart';
 import 'theme.dart';
+import 'update.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -128,6 +129,10 @@ class _RootState extends State<Root> {
   @override
   void initState() {
     super.initState();
+    // فحص التحديث أول ما التطبيق يفتح (مرة كل ٦ ساعات على الأكثر).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdateChecker.checkOnLaunch(context);
+    });
     widget.st.openMenu = () => setState(() => menu = true);
     widget.st.maybeOnboard();
     final req = widget.st.tabReq;
@@ -221,6 +226,26 @@ class _RootState extends State<Root> {
                         ]),
                       ),
                     ),
+                  const SizedBox(height: 6),
+                  Container(height: 1, color: p.line),
+                  GestureDetector(
+                    onTap: () {
+                      setState(() => menu = false);
+                      UpdateChecker.checkNow(context);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                      child: Row(children: [
+                        Container(width: 5, height: 26, color: Colors.transparent),
+                        const SizedBox(width: 12),
+                        const T('🔄', size: 20),
+                        const SizedBox(width: 10),
+                        Expanded(
+                            child: T(Lang.en ? 'Check for update' : 'تحقق من التحديث',
+                                size: 17, w: FontWeight.w700)),
+                      ]),
+                    ),
+                  ),
                 ]),
               ),
               if (st.signedIn)

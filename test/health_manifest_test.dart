@@ -74,8 +74,14 @@ void main() {
     test('باكدج health موجود في pubspec', () {
       expect(RegExp(r'^\s+health:\s+\^14\.', multiLine: true).hasMatch(pubspec), isTrue);
     });
-    test('النسخة 0.25.0+41', () {
-      expect(pubspec.contains('version: 0.25.0+41'), isTrue);
+    test('النسخة في pubspec وفي lib/version.dart واحدة', () {
+      final v = File('lib/version.dart').readAsStringSync();
+      final name = RegExp(r"kAppVersion = '([^']+)'").firstMatch(v)?.group(1);
+      final build = RegExp(r'kAppBuild = (\d+)').firstMatch(v)?.group(1);
+      expect(name, isNotNull);
+      expect(build, isNotNull);
+      expect(pubspec.contains('version: $name+$build'), isTrue,
+          reason: 'pubspec.yaml و lib/version.dart لازم يكونوا نفس النسخة');
     });
   });
 }
