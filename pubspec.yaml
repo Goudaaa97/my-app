@@ -43,9 +43,9 @@ dependencies:
   flutter_local_notifications: ^18.0.1
   file_picker: ^13.5.0
   health: ^14.0.0
- # إشعارات السيرفر (بث الأدمن). أي إصدار متوافق مع Flutter الحالي.
- firebase_core: any
- firebase_messaging: any
+  # إشعارات السيرفر (بث الأدمن). أي إصدار متوافق مع Flutter الحالي.
+  firebase_core: any
+  firebase_messaging: any
 
 dev_dependencies:
   flutter_test:
