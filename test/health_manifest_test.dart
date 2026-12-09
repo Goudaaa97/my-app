@@ -74,8 +74,8 @@ void main() {
     test('باكدج health موجود في pubspec', () {
       expect(RegExp(r'^\s+health:\s+\^14\.', multiLine: true).hasMatch(pubspec), isTrue);
     });
-    test('النسخة 0.24.0+40', () {
-      expect(pubspec.contains('version: 0.24.0+40'), isTrue);
+    test('النسخة 0.25.0+41', () {
+      expect(pubspec.contains('version: 0.25.0+41'), isTrue);
     });
   });
 }
