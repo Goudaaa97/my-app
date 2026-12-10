@@ -21,14 +21,37 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await X.sp; // extras prefs (reminder/rest/cheer/fingerprint) must be readable first
   final st = Store();
+  // قبل أول فريم: حاجات محلية بس (بريفز + ملفات مدمجة). مفيش شبكة ومفيش إضافات،
+  // عشان أي تعليق فيها ما يمنعش الشاشة إنها تظهر خالص.
   await st.init();
   await st.loadSite();
   wireEffects(st);
-  await Reminder.init();
-  await Reminder.schedule();
-  await Push.init();
-  if (st.signedIn) Push.sync();
+  st.beginBoot();
   runApp(RafiqApp(st));
+  // وكل اللي بياخد وقت (الشبكة، الإشعارات، Firebase) بعد أول فريم.
+  unawaited(bootAfterFrame(st));
+}
+
+/// الخطوات اللي بتعتمد على الشبكة أو على إضافات (Firebase/الإشعارات)، بعد أول فريم.
+///
+/// كل خطوة ليها سقف زمني وبتتبلع لوحدها: فشل واحدة مش بيمنع الباقي ولا بيمنع
+/// التطبيق إنه يشتغل. قبل كده كانت كلها متستنية قبل runApp، فأي تعليق في أي
+/// واحدة كان بيسيب شاشة سودا من غير أي رسالة.
+Future<void> bootAfterFrame(Store st) async {
+  unawaited(_bootStep(Reminder.init, 'reminder.init'));
+  unawaited(_bootStep(Reminder.schedule, 'reminder.schedule'));
+  unawaited(_bootStep(Push.init, 'push.init'));
+  await _bootStep(st.bootAccount, 'account');
+  if (st.signedIn) Push.sync();
+}
+
+/// سقف زمني + ابتلاع للخطأ لأي خطوة في الفتح.
+Future<void> _bootStep(Future<void> Function() step, String tag) async {
+  try {
+    await step().timeout(const Duration(seconds: 20));
+  } catch (e) {
+    debugPrint('boot $tag: $e');
+  }
 }
 
 class RafiqApp extends StatefulWidget {
@@ -356,6 +379,44 @@ class _RootState extends State<Root> {
         ),
         SizedBox(height: MediaQuery.of(context).padding.bottom),
       ]),
+      // أول تحميل بعد الفتح: شاشة تحميل، ولو فشل أو عدّى الوقت شاشة خطأ وزرار
+      // «جرّب تاني». مفيش محتوى حساب بيتعرض قبل ما السيرفر يأكّد الجلسة، ومفيش
+      // وضع أوفلاين: التطبيق محتاج نت عشان يفتح الحساب.
+      if (st.booting)
+        Positioned.fill(
+          child: Container(
+            color: p.bg,
+            alignment: Alignment.center,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const SizedBox(width: 30, height: 30, child: CircularProgressIndicator(strokeWidth: 3, color: Yel)),
+              const SizedBox(height: 16),
+              T(Lang.en ? 'Loading your data…' : 'بنحمّل بياناتك…', size: 15, c: p.mute),
+            ]),
+          ),
+        ),
+      if (st.bootFailed)
+        Positioned.fill(
+          child: Container(
+            color: p.bg,
+            padding: const EdgeInsets.symmetric(horizontal: 28),
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Logo(size: 76),
+              const SizedBox(height: 18),
+              T(Lang.en ? "Couldn't load your data" : 'مش قادرين نحمّل بياناتك',
+                  size: 18, w: FontWeight.w800, align: TextAlign.center),
+              const SizedBox(height: 8),
+              T(
+                  Lang.en
+                      ? 'Check your connection and try again. The app needs a connection to open your account.'
+                      : 'اتأكد من النت وجرّب تاني. التطبيق محتاج نت عشان يفتح حسابك.',
+                  size: 13,
+                  c: p.mute,
+                  align: TextAlign.center),
+              const SizedBox(height: 18),
+              Btn(Lang.en ? 'Try again' : 'جرّب تاني', full: false, onClick: () => st.retryAccount()),
+            ]),
+          ),
+        ),
       if (menu) Positioned.fill(child: _drawer(context, p)),
       if (st.onb >= 0) Positioned.fill(child: Onboarding(st)),
       if (st.tour >= 0)

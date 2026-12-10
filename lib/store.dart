@@ -57,6 +57,67 @@ class Store extends ChangeNotifier {
   String saveState = '';
   bool signedIn = false;
   bool loading = false;
+
+  // ---------- الفتح: تحميل الحساب بعد أول فريم ----------
+  /// شاشة تحميل لحد ما أول تحميل للحساب يخلص.
+  bool booting = false;
+
+  /// التحميل فشل أو عدّى وقته: شاشة خطأ وزرار «جرّب تاني». مفيش محتوى حساب
+  /// بيتعرض قبل ما السيرفر يأكّد الجلسة.
+  bool bootFailed = false;
+
+  /// نتيجة تحميل قديمة (بعد تسجيل خروج أو محاولة جديدة) ما تطغاش على الحالة.
+  int _bootGen = 0;
+  int _loadGen = 0;
+  Timer? _bootTimer;
+
+  /// بتتنادى قبل runApp على طول: بتحدد إن فيه تحميل جاي.
+  void beginBoot() {
+    booting = signedIn;
+    bootFailed = false;
+    _bootTimer?.cancel();
+    if (!booting) return;
+    // لو التحميل عدّى 20 ثانية، بنطلع شاشة خطأ وزرار محاولة بدل ما نفضل مستنيين.
+    _bootTimer = Timer(const Duration(seconds: 20), () {
+      if (!booting) return;
+      booting = false;
+      bootFailed = true;
+      notifyListeners();
+    });
+  }
+
+  /// أول تحميل للحساب بعد الفتح: نجح → المحتوى يظهر، فشل → شاشة خطأ ومحاولة.
+  Future<void> bootAccount() async {
+    final gen = ++_bootGen;
+    if (!signedIn) {
+      if (gen == _bootGen) {
+        booting = false;
+        bootFailed = false;
+        notifyListeners();
+      }
+      return;
+    }
+    var ok = false;
+    try {
+      ok = await loadAccount();
+    } finally {
+      // محاولة أحدث (retry) أو تسجيل خروج بيخلّي النتيجة دي قديمة: بنتجاهلها.
+      if (gen == _bootGen) {
+        _bootTimer?.cancel();
+        booting = false;
+        bootFailed = !ok && signedIn;
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<void> retryAccount() async {
+    if (!signedIn) return;
+    bootFailed = false;
+    booting = true;
+    notifyListeners();
+    await bootAccount();
+  }
   String toast = '';
 
   Map<String, dynamic> P = {};
@@ -113,9 +174,8 @@ class Store extends ChangeNotifier {
     sendHealthToCoach = sp.getBool(kHealthConsentKey) ?? kHealthSendDefault;
     signedIn = Api.access != null && Api.refresh != null;
     notifyListeners();
-    if (signedIn) {
-      await loadAccount();
-    }
+    // تحميل الحساب من السيرفر بقى بعد أول فريم (bootAccount). أي تعليق في
+    // الشبكة هنا كان بيسيب التطبيق من غير أول فريم خالص.
     newCurIfNeeded();
     notifyListeners();
   }
@@ -138,7 +198,9 @@ class Store extends ChangeNotifier {
   int nDays() => DAYS_N[P['plan'] as String? ?? 'ppl'] ?? 3;
 
   // ---------------- account ----------------
-  Future<void> loadAccount() async {
+  /// بترجّع true لو البيانات اتطبقت فعلًا. false معناها فشل أو نتيجة قديمة.
+  Future<bool> loadAccount() async {
+    final gen = ++_loadGen;
     loading = true;
     notifyListeners();
     try {
@@ -150,6 +212,10 @@ class Store extends ChangeNotifier {
       final cu = await Api.get('current_session', 'select=data&user_id=eq.$uid');
       final se = await Api.get('sessions', 'select=data&user_id=eq.$uid&order=at.desc&limit=300');
       final fo = await Api.get('food_days', 'select=day,items&user_id=eq.$uid&day=gte.$since');
+      // لو اتسجل خروج أو بدأت محاولة أحدث والنتيجة دي رجعت متأخرة: بتترمي قبل
+      // ما نكتب أي حاجة في حالة التطبيق. (مش بنستخدم signedIn هنا: عند الدخول
+      // اليدوي لسه false لحد آخر loadAccount، فكانت هترمي النتيجة الصح.)
+      if (gen != _loadGen) return false;
       Map<String, dynamic>? meta;
       try {
         final u = await Api.user();
@@ -203,6 +269,7 @@ class Store extends ChangeNotifier {
       Push.sync();
       if (retryP) persist('p');
       maybeOnboard();
+      return true;
     } on ApiError catch (e) {
       if (e.status == 401 || e.status == 403) {
         await signOut();
@@ -210,11 +277,14 @@ class Store extends ChangeNotifier {
       } else {
         say('مقدرتش أحمّل بياناتك، اتأكد من النت.');
       }
+      return false;
     } catch (_) {
       say('مقدرتش أحمّل بياناتك، اتأكد من النت.');
+      return false;
+    } finally {
+      loading = false;
+      notifyListeners();
     }
-    loading = false;
-    notifyListeners();
   }
 
   Future<void> signIn(String email, String pass) async {
@@ -253,6 +323,12 @@ class Store extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
+    // أي تحميل شغّال دلوقتي بقى قديم، ومحاولات الفتح بتتلغي.
+    _loadGen++;
+    _bootGen++;
+    _bootTimer?.cancel();
+    booting = false;
+    bootFailed = false;
     await Push.clear();
     await flushSaves();
     Api.access = null;

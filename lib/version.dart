@@ -5,5 +5,5 @@
 /// أو (الأفضل) نشيل الاعتماد عليه ونقرا الرقم من الـAPK نفسه بـpackage_info_plus.
 library;
 
-const String kAppVersion = '0.27.1';
-const int kAppBuild = 48;
+const String kAppVersion = '0.27.2';
+const int kAppBuild = 49;
