@@ -76,7 +76,7 @@ class _AuthScreenState extends State<AuthScreen> {
             if (signUp) ...[
               Lbl('اسمك', c: _AuthLbl, child: Field(name, onChange: (v) => setState(() => name = v), dark: true)),
               const SizedBox(height: 12),
-              Lbl('رقم الموبايل', c: _AuthLbl, child: Field(phone, onChange: (v) => setState(() => phone = v), placeholder: '01xxxxxxxxx', kb: TextInputType.phone, dark: true)),
+              Lbl('رقم الموبايل', c: _AuthLbl, child: Field(phone, onChange: (v) => setState(() => phone = v), placeholder: '01xxxxxxxxx', kb: TextInputType.phone, dark: true, latin: true)),
               const SizedBox(height: 12),
               Lbl(
                 'تاريخ الميلاد',
@@ -94,12 +94,12 @@ class _AuthScreenState extends State<AuthScreen> {
               ),
               const SizedBox(height: 12),
             ],
-            Lbl('الإيميل', c: _AuthLbl, child: Field(email, onChange: (v) => setState(() => email = v), kb: TextInputType.emailAddress, dark: true)),
+            Lbl('الإيميل', c: _AuthLbl, child: Field(email, onChange: (v) => setState(() => email = v), kb: TextInputType.emailAddress, dark: true, latin: true)),
             const SizedBox(height: 12),
             // من غير أي كلام عن الحد الأدنى في الدخول: السيرفر هو اللي بيحكم،
             // وحساب قديم بـ6-7 خانات لازم يقدر يدخل. الحد الأدنى بيتقال في
             // إنشاء الحساب بس (تحت الخانة).
-            Lbl('الباسورد', c: _AuthLbl, child: Field(pass, onChange: (v) => setState(() => pass = v), kb: TextInputType.visiblePassword, dark: true, password: true)),
+            Lbl('الباسورد', c: _AuthLbl, child: Field(pass, onChange: (v) => setState(() => pass = v), kb: TextInputType.visiblePassword, dark: true, password: true, latin: true)),
             if (signUp)
               Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -281,13 +281,13 @@ class _OnboardingState extends State<Onboarding> {
                     const T('عشان أحسب سعراتك وأوزانك صح. تقدر تغيّرهم بعدين من "بياناتي".', size: 15, c: _AuthDim),
                     const SizedBox(height: 12),
                     Row(children: [
-                      Expanded(child: Lbl('الوزن (كجم)', c: _AuthLbl, child: Field(w, onChange: (v) => setState(() => w = v), kb: const TextInputType.numberWithOptions(decimal: true), dark: true))),
+                      Expanded(child: Lbl('الوزن (كجم)', c: _AuthLbl, child: Field(w, onChange: (v) => setState(() => w = v), kb: const TextInputType.numberWithOptions(decimal: true), dark: true, latin: true))),
                       const SizedBox(width: 10),
-                      Expanded(child: Lbl('الطول (سم)', c: _AuthLbl, child: Field(h, onChange: (v) => setState(() => h = v), kb: TextInputType.number, dark: true))),
+                      Expanded(child: Lbl('الطول (سم)', c: _AuthLbl, child: Field(h, onChange: (v) => setState(() => h = v), kb: TextInputType.number, dark: true, latin: true))),
                     ]),
                     const SizedBox(height: 12),
                     Row(children: [
-                      Expanded(child: Lbl('السن', c: _AuthLbl, child: Field(a, onChange: (v) => setState(() => a = v), kb: TextInputType.number, dark: true))),
+                      Expanded(child: Lbl('السن', c: _AuthLbl, child: Field(a, onChange: (v) => setState(() => a = v), kb: TextInputType.number, dark: true, latin: true))),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Lbl('النوع', c: _AuthLbl, child: Wrap(spacing: 6, children: [

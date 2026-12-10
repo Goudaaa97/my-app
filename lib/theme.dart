@@ -169,7 +169,9 @@ class ChipBtn extends StatelessWidget {
 }
 
 // ---------- field ----------
-class Field extends StatelessWidget {
+/// حقل إدخال بيملك الـcontroller بتاعه. قبل كده كان بيتعمل controller جديد مع كل
+/// إعادة بناء (كل حرف)، فالمؤشر بيرجع لأول الحقل والكتابة بتطلع معكوسة.
+class Field extends StatefulWidget {
   final String value;
   final ValueChanged<String> onChange;
   final String placeholder;
@@ -181,6 +183,10 @@ class Field extends StatelessWidget {
   final int minLines;
   final VoidCallback? onDone;
   final int maxLength;
+
+  /// لاتيني/أرقام (إيميل، باسورد، تليفون، أوزان): اتجاه لاتيني ومحاذاة شمال
+  /// حتى لو الشاشة عربي، والعنوان يفضل عربي.
+  final bool latin;
   const Field(this.value,
       {super.key,
       required this.onChange,
@@ -192,14 +198,35 @@ class Field extends StatelessWidget {
       this.singleLine = true,
       this.minLines = 1,
       this.onDone,
-      this.maxLength = 400});
+      this.maxLength = 400,
+      this.latin = false});
+
+  @override
+  State<Field> createState() => _FieldState();
+}
+
+class _FieldState extends State<Field> {
+  late final TextEditingController _c = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(Field old) {
+    super.didUpdateWidget(old);
+    // لو القيمة اتغيّرت من بره (تفريغ بعد خطأ، autofill) نحدّث الحقل
+    if (widget.value != _c.text && !_c.selection.isValid) _c.text = widget.value;
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final p = palOf(context);
-    final bg = dark == true ? const Color(0xFF24262B) : p.bg;
-    final bd = dark == true ? const Color(0xFF3A3D44) : p.line;
-    final fg = dark == true ? Colors.white : p.ink;
+    final bg = widget.dark == true ? const Color(0xFF24262B) : p.bg;
+    final bd = widget.dark == true ? const Color(0xFF3A3D44) : p.line;
+    final fg = widget.dark == true ? Colors.white : p.ink;
     return Container(
       decoration: BoxDecoration(
         color: bg,
@@ -207,43 +234,29 @@ class Field extends StatelessWidget {
         border: Border.all(color: bd),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-      constraints: BoxConstraints(minHeight: singleLine ? 46 : 46),
+      constraints: BoxConstraints(minHeight: widget.singleLine ? 46 : 46),
       child: TextField(
-        controller: _Ctrl.get(this, value),
-        onChanged: onChange,
-        obscureText: password,
-        keyboardType: kb,
-        maxLines: singleLine ? 1 : null,
-        minLines: singleLine ? 1 : minLines,
-        maxLength: maxLength,
-        textAlign: center ? TextAlign.center : TextAlign.start,
-        onSubmitted: onDone == null ? null : (_) => onDone!(),
+        controller: _c,
+        onChanged: widget.onChange,
+        obscureText: widget.password,
+        keyboardType: widget.kb,
+        maxLines: widget.singleLine ? 1 : null,
+        minLines: widget.singleLine ? 1 : widget.minLines,
+        maxLength: widget.maxLength,
+        textDirection: widget.latin ? TextDirection.ltr : null,
+        textAlign: widget.center ? TextAlign.center : (widget.latin ? TextAlign.left : TextAlign.start),
+        onSubmitted: widget.onDone == null ? null : (_) => widget.onDone!(),
         style: TextStyle(color: fg, fontSize: 16, fontFamily: PlexF),
         cursorColor: fg,
         decoration: InputDecoration(
           isDense: true,
           counterText: '',
           border: InputBorder.none,
-          hintText: placeholder.isEmpty ? null : tr(placeholder),
+          hintText: widget.placeholder.isEmpty ? null : tr(widget.placeholder),
           hintStyle: TextStyle(color: p.mute.withValues(alpha: 0.7), fontSize: 16, fontFamily: PlexF),
         ),
       ),
     );
-  }
-}
-
-/// Keeps a TextEditingController alive per Field instance without rebuilding state.
-class _Ctrl {
-  static final Expando<TextEditingController> _map = Expando<TextEditingController>();
-  static TextEditingController get(Object owner, String value) {
-    var c = _map[owner];
-    if (c == null) {
-      c = TextEditingController(text: value);
-      _map[owner] = c;
-    } else if (c.text != value && !c.selection.isValid) {
-      c.text = value;
-    }
-    return c;
   }
 }
 
