@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'add_exercise_sheet.dart';
+import 'coach_dock.dart';
 import 'data.dart';
 import 'extras.dart';
 import 'screens_auth.dart';
@@ -117,6 +119,26 @@ class _RootState extends State<Root> {
   String tab = 'day';
   bool menu = false;
 
+  /// أيقونة كل تاب في الدرج (زي أيقونات الموقع، مش إيموجي).
+  static IconData _tabIcon(String k) {
+    switch (k) {
+      case 'day':
+        return Icons.fitness_center_rounded;
+      case 'lib':
+        return Icons.menu_book_rounded;
+      case 'food':
+        return Icons.restaurant_rounded;
+      case 'log':
+        return Icons.trending_up_rounded;
+      case 'ai':
+        return Icons.chat_bubble_rounded;
+      case 'me':
+        return Icons.person_rounded;
+      default:
+        return Icons.circle_outlined;
+    }
+  }
+
   static const List<List<String>> _tabs = [
     ['day', 'النهارده', '🏋️'],
     ['lib', 'التمارين', '📚'],
@@ -181,7 +203,9 @@ class _RootState extends State<Root> {
       GestureDetector(onTap: () => setState(() => menu = false), child: Container(color: const Color(0x99000000))),
       Align(
         alignment: AlignmentDirectional.centerStart,
-        child: Container(
+        child: _DrawerIn(
+          child: Container(
+          key: const Key('drawer'),
           width: MediaQuery.of(context).size.width * 0.8,
           constraints: const BoxConstraints(maxWidth: 330),
           color: p.bg,
@@ -208,7 +232,7 @@ class _RootState extends State<Root> {
               Container(height: 1, color: p.line),
               Expanded(
                 child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [
-                  for (final t in _tabs)
+                  for (final t in _tabs.where((t) => t[0] != 'ai'))
                     GestureDetector(
                       onTap: () => setState(() {
                         tab = t[0];
@@ -220,7 +244,9 @@ class _RootState extends State<Root> {
                         child: Row(children: [
                           Container(width: 5, height: 26, color: tab == t[0] ? _tabColor(t[0], p) : Colors.transparent),
                           const SizedBox(width: 12),
-                          T(t[2], size: 20),
+                          Icon(_tabIcon(t[0]),
+                              size: 22,
+                              color: tab == t[0] ? _tabColor(t[0], p) : p.mute),
                           const SizedBox(width: 10),
                           Expanded(child: T(t[1], size: 17, w: FontWeight.w700)),
                         ]),
@@ -238,7 +264,7 @@ class _RootState extends State<Root> {
                       child: Row(children: [
                         Container(width: 5, height: 26, color: Colors.transparent),
                         const SizedBox(width: 12),
-                        const T('🔄', size: 20),
+                        Icon(Icons.refresh_rounded, size: 22, color: p.mute),
                         const SizedBox(width: 10),
                         Expanded(
                             child: T(Lang.en ? 'Check for update' : 'تحقق من التحديث',
@@ -255,6 +281,7 @@ class _RootState extends State<Root> {
                 ),
             ]),
           ),
+        ),
         ),
       ),
     ]);
@@ -308,26 +335,12 @@ class _RootState extends State<Root> {
                 ),
               ),
             Align(alignment: Alignment.topCenter, child: SafeArea(child: Padding(padding: const EdgeInsets.only(top: 6), child: RestOverlay()))),
-            if (st.cheerText.isNotEmpty)
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0, end: 1),
-                  duration: const Duration(milliseconds: 180),
-                  curve: Curves.easeOutBack,
-                  builder: (_, v, child) => Opacity(
-                    opacity: v.clamp(0.0, 1.0),
-                    child: Transform.scale(scale: 0.85 + 0.15 * v, child: child),
-                  ),
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 14),
-                    decoration: BoxDecoration(color: st.cheerBig ? Yel : p.ink, borderRadius: BorderRadius.circular(50)),
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                    child: TC(st.cheerText, size: st.cheerBig ? 18 : 15, w: FontWeight.w800, c: st.cheerBig ? const Color(0xFF141518) : p.bg),
-                  ),
-                ),
-              ),
           ]),
+        ),
+        CoachDock(
+          st: st,
+          onCoach: () => setState(() => tab = 'ai'),
+          onAddExercise: () => AddExerciseSheet.open(context, st),
         ),
         SizedBox(height: MediaQuery.of(context).padding.bottom),
       ]),
@@ -342,5 +355,27 @@ class _RootState extends State<Root> {
         ),
       if (st.achCur != null) Positioned.fill(child: AchDialog(st, st.achCur!)),
     ]);
+  }
+}
+
+/// بيدخل قايمة التنقل من ناحية بداية اللغة: يمين في العربي، شمال في الإنجليزي.
+/// الناحية بتتحدد من اتجاه الصفحة نفسه (Directionality)، مش رقم ثابت في الكود.
+class _DrawerIn extends StatelessWidget {
+  final Widget child;
+  const _DrawerIn({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    return TweenAnimationBuilder<double>(
+      tween: Tween<double>(begin: 0, end: 1),
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+      builder: (_, v, c) => FractionalTranslation(
+        translation: Offset((rtl ? 1 : -1) * (1 - v), 0),
+        child: c,
+      ),
+      child: child,
+    );
   }
 }

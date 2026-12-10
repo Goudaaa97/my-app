@@ -102,11 +102,11 @@ void main() {
     ));
     await tester.pump(const Duration(milliseconds: 60));
     expect(tester.takeException(), isNull);
-    for (final label in ['التمارين', 'الأكل', 'السجل', 'المدرب', 'بياناتي', 'النهارده']) {
+    for (final label in ['التمارين', 'الأكل', 'السجل', 'بياناتي', 'النهارده']) {
       await tester.tap(find.byKey(const Key('menuBtn')).first);
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
       await tester.tap(find.text(tr(label)).last);
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: 'tab $label');
     }
   });
