@@ -135,7 +135,7 @@ class CheerVoice {
       }
       final i = 1 + _r.nextInt(9);
       await _p.stop();
-      await _p.play(AssetSource('cheer/${Lang.fem ? 'cheer_f' : 'cheer_'}$i.wav'));
+      await _p.play(AssetSource('cheer/${Lang.fem ? 'cheer_f' : 'cheer_'}$i.mp3'));
     } catch (_) {}
   }
 }
