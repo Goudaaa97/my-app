@@ -7,7 +7,7 @@ import 'data.dart';
 import 'figure.dart';
 import 'store.dart';
 import 'theme.dart';
-import 'screens_today.dart' show TopBand, Divider1, dateStr, PAD;
+import 'screens_today.dart' show Divider1, dateStr, PAD;
 
 List<double> movAvg(List<double> a) => List.generate(a.length, (i) {
       final b = a.sublist(i - 6 < 0 ? 0 : i - 6, i + 1);
@@ -151,7 +151,6 @@ class _FoodTabState extends State<FoodTab> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        TopBand(st),
         Padding(
           padding: const EdgeInsets.only(left: PAD, right: PAD, top: 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -394,7 +393,6 @@ class _LogTabState extends State<LogTab> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        TopBand(st),
         Padding(
           padding: const EdgeInsets.only(left: PAD, right: PAD, top: 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

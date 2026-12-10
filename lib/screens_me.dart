@@ -9,7 +9,7 @@ import 'data.dart';
 import 'extras.dart';
 import 'figure.dart';
 import 'screens_food.dart' show movAvg;
-import 'screens_today.dart' show TopBand, Divider1, PAD;
+import 'screens_today.dart' show Divider1, PAD;
 import 'health_sync.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -72,7 +72,7 @@ class PayBox extends StatelessWidget {
                 if (link != null)
                   ChipBtn('افتح رابط الدفع', onClick: () => launchUrl(Uri.parse(link!), mode: LaunchMode.externalApplication)),
                 ChipBtn('ابعت سكرين شوت الدفع', onClick: () => launchUrl(Uri.parse('https://wa.me/message/AKHD5VTVA3NWK1'), mode: LaunchMode.externalApplication)),
-                ChipBtn('دفعت؟ اتأكد', onClick: () => st.loadSub2()),
+                ChipBtn('دفعت؟ اتأكد', onClick: () => st.loadSub2(checking: true)),
               ]),
               const SizedBox(height: 6),
               T('بعد التحويل ابعت سكرين شوت الدفع على واتساب. التفعيل بيتم يدوي بعد ما نتأكد من التحويل، فممكن ياخد شوية وقت.', size: 14, c: p.mute),
@@ -152,7 +152,10 @@ class _MeTabState extends State<MeTab> {
   @override
   void initState() {
     super.initState();
-    widget.st.loadSub2();
+    // بعد أول فريم: loadSub2 بتعمل bump، ولو نُدت من جوه البناء بتكسر الفريم.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) widget.st.loadSub2();
+    });
   }
 
   @override
@@ -171,7 +174,6 @@ class _MeTabState extends State<MeTab> {
     return ListView(
       padding: const EdgeInsets.only(bottom: 24),
       children: [
-        TopBand(st),
         Padding(
           padding: const EdgeInsets.only(left: PAD, right: PAD, top: 20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -531,7 +533,9 @@ class _MeTabState extends State<MeTab> {
                   ),
                   Wrap(spacing: 6, runSpacing: 6, children: [
                     ChipBtn('${st.priceM} جنيه / شهري', on: plan == 'monthly', onClick: () => setState(() => plan = 'monthly')),
-                    ChipBtn('${st.priceY} جنيه / سنوي', on: plan == 'yearly', onClick: () => setState(() => plan = 'yearly')),
+                    ChipBtn('${st.priceQ} جنيه / 3 شهور', on: plan == 'quarterly', onClick: () => setState(() => plan = 'quarterly')),
+                    ChipBtn('${st.priceY} جنيه / سنوي (بدل ${st.priceYW})',
+                        on: plan == 'yearly', onClick: () => setState(() => plan = 'yearly')),
                   ]),
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8, top: 6),
@@ -548,8 +552,8 @@ class _MeTabState extends State<MeTab> {
                       }),
                     ]),
                   ),
-                  if (showW) PayBox(st, 'حوّل ${plan == 'yearly' ? st.priceY : st.priceM} جنيه على محفظة فودافون كاش:', '01070642722', null),
-                  if (showIp) PayBox(st, 'حوّل ${plan == 'yearly' ? st.priceY : st.priceM} جنيه على عنوان إنستا باي:', 'goudaaz@instapay', 'https://ipn.eg/S/goudaaz/instapay/'),
+                  if (showW) PayBox(st, 'حوّل ${st.priceFor(plan)} جنيه على محفظة فودافون كاش:', '01070642722', null),
+                  if (showIp) PayBox(st, 'حوّل ${st.priceFor(plan)} جنيه على عنوان إنستا باي:', 'goudaaz@instapay', 'https://ipn.eg/S/goudaaz/instapay/'),
                   if (st.subMsg.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 6),

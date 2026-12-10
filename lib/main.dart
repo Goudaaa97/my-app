@@ -46,6 +46,16 @@ class _RafiqAppState extends State<RafiqApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.st.signedIn && X.flag('bio', false)) widget.st.locked = true;
+    // إذن الإشعارات لازم يتطلب والشاشة مفتوحة: من main() قبل runApp مفيش Activity
+    // فالطلب بيرمي استثناء في صمت، ومن غير الإذن والتوكن الجهاز ما بيتسجلش على السيرفر.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      if (!X.flag('push_asked', false)) {
+        await X.setFlag('push_asked', true);
+        await Push.askPermission();
+      }
+      Push.sync();
+    });
   }
 
   @override
@@ -298,6 +308,8 @@ class _RootState extends State<Root> {
     }
     return Stack(children: [
       Column(children: [
+        // شريط علوي ثابت: اسم التطبيق واسم المستخدم وزرار القايمة ما بيتحركوش مع السكرول.
+        TopBand(st),
         Expanded(
           child: Stack(children: [
             AnimatedSwitcher(

@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:elhadid/store.dart';
 import 'package:elhadid/theme.dart';
-import 'package:elhadid/screens_today.dart';
+import 'package:elhadid/main.dart';
 import 'package:elhadid/data.dart';
 
 void main() {
@@ -21,7 +21,7 @@ void main() {
         pal: DarkPal,
         child: Directionality(
           textDirection: TextDirection.rtl,
-          child: Scaffold(body: TodayTab(st)),
+          child: Material(color: DarkPal.bg, child: Root(st)),
         ),
       ),
     ));

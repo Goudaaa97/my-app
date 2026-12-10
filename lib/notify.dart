@@ -166,7 +166,7 @@ class Notify {
     final chosen = list.take(dailyCap).toList();
     for (final s in chosen) {
       final txt = _text(st, s.t);
-      await _fire(s.t, txt.$1, txt.$2, s.at);
+      await _fire(s.t, tr(txt.$1), tr(txt.$2), s.at);
     }
     await X.setFlag('nf_plan', true);
   }
@@ -219,7 +219,7 @@ class Notify {
       1 => '${exercise ?? 'تمرينك'} بقى ${weight ?? ''} كيلو. كمّل كده.',
       _ => 'يوم ورا يوم. أنت ماشي صح.',
     };
-    await _fire(Rem.win, title, body, at);
+    await _fire(Rem.win, tr(title), tr(body), at);
   }
 
   /// إشعار جاي من السيرفر (بث الأدمن) — بيتعرض بنفس ستايل إشعارات التطبيق

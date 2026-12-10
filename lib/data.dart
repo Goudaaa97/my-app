@@ -28,8 +28,12 @@ const Map<String, Ex> E = {
   'hammer': Ex('هامر كيرل', 'Hammer Curl', 'i', 'كف إيدك ناحية جسمك طول الحركة.', ['Rope Cable Curl', 'Cross-body Curl']),
   'pushdown': Ex('تراي حبل', 'Triceps Pushdown', 'i', 'كوعك ثابت جنبك وافرد دراعك للآخر.', ['Straight-bar Pushdown', 'Bench Dips']),
   'ohtri': Ex('تراي خلف الراس', 'Overhead Triceps Extension', 'i', 'كوعك يفضل ناحية السقف.', ['Skull Crushers', 'Cable Overhead']),
-  'legcurl': Ex('رفرفة خلفي', 'Leg Curl', 'i', 'انزل ببطء وما ترميش الوزن.', ['Swiss Ball Curl', 'Nordic Curl']),
+  'legcurl': Ex('ليج كيرل (خلفي)', 'Leg Curl', 'i', 'انزل ببطء وما ترميش الوزن.', ['Swiss Ball Curl', 'Nordic Curl']),
   'calf': Ex('سمانة واقف', 'Standing Calf Raise', 'i', 'اطلع على أطراف صوابعك واقف ثانية.', ['Seated Calf Raise', 'Leg Press Calf']),
+  'pullup': Ex('عقلة', 'Pull-up', 'c', 'امسك البار بقبضة أعرض من كتفك واسحب لحد ما ذقنك تعدّي البار.',
+      ['Band-assisted Pull-up', 'Inverted Row']),
+  'pushup': Ex('ضغط', 'Push-up', 'c', 'جسمك خط واحد، صدرك ينزل قريب من الأرض وكوعك حوالي 45 درجة.',
+      ['Knee Push-up', 'Incline Push-up']),
 };
 
 class Day {
@@ -371,37 +375,48 @@ String todayKey([int offsetDays = 0]) {
 // ================= i18n =================
 class Lang {
   static bool en = false;
+  /// لما تكون المستخدمة أنثى، النصوص اللي بتكلّمها بتتحوّل للصيغة المؤنثة من fem.json.
+  static bool fem = false;
   static Map<String, String> exact = {};
   static List<List<dynamic>> pats = []; // [RegExp, template]
+  static Map<String, String> fExact = {};
+  static List<List<dynamic>> fPats = []; // [RegExp, template]
+
+  static List<List<dynamic>> _compile(List p) {
+    final l = <List<dynamic>>[];
+    final ph = RegExp(r'^\{#?(\d+)\}');
+    for (final a in p) {
+      final raw = a[0] as String;
+      final sb = StringBuffer('^');
+      var i = 0;
+      while (i < raw.length) {
+        if (raw[i] == '{') {
+          final m = ph.firstMatch(raw.substring(i));
+          if (m != null) {
+            sb.write(raw[i + 1] == '#' ? r'([0-9٠-٩٫٬.,]+)' : r'(.+?)');
+            i += m.group(0)!.length;
+            continue;
+          }
+        }
+        sb.write(RegExp.escape(raw[i]));
+        i++;
+      }
+      sb.write(r'$');
+      l.add([RegExp(sb.toString()), a[1] as String]);
+    }
+    return l;
+  }
 
   static Future<void> load() async {
     try {
       final j = jsonDecode(await rootBundle.loadString('assets/en.json')) as Map<String, dynamic>;
-      final e = (j['exact'] as Map).cast<String, String>();
-      exact = e;
-      final p = j['pat'] as List;
-      final l = <List<dynamic>>[];
-      final ph = RegExp(r'^\{#?(\d+)\}');
-      for (final a in p) {
-        final raw = a[0] as String;
-        final sb = StringBuffer('^');
-        var i = 0;
-        while (i < raw.length) {
-          if (raw[i] == '{') {
-            final m = ph.firstMatch(raw.substring(i));
-            if (m != null) {
-              sb.write(raw[i + 1] == '#' ? r'([0-9٠-٩٫٬.,]+)' : r'(.+?)');
-              i += m.group(0)!.length;
-              continue;
-            }
-          }
-          sb.write(RegExp.escape(raw[i]));
-          i++;
-        }
-        sb.write(r'$');
-        l.add([RegExp(sb.toString()), a[1] as String]);
-      }
-      pats = l;
+      exact = (j['exact'] as Map).cast<String, String>();
+      pats = _compile(j['pat'] as List);
+    } catch (_) {}
+    try {
+      final j = jsonDecode(await rootBundle.loadString('assets/fem.json')) as Map<String, dynamic>;
+      fExact = (j['exact'] as Map).cast<String, String>();
+      fPats = _compile(j['pat'] as List);
     } catch (_) {}
   }
 }
@@ -425,8 +440,34 @@ String _dg(String s) {
   return sb.toString();
 }
 
+/// الصيغة المؤنثة لأي جملة بتكلّم المستخدمة. بتتطبّق على العربية بس؛ الإنجليزي محايد أصلاً.
+String femOf(String s) {
+  if (s.isEmpty || !_arRe.hasMatch(s)) return s;
+  final ex = Lang.fExact[s];
+  if (ex != null) return ex;
+  final t = s.trim();
+  if (t != s) return s.replaceAll(t, femOf(t));
+  if (s.endsWith(' ✓')) return '${femOf(s.substring(0, s.length - 2))} ✓';
+  if (s.startsWith('•')) {
+    final m = RegExp(r'^(•\s*)(.*)$').firstMatch(s);
+    if (m != null) return '${m.group(1)}${femOf(m.group(2)!)}';
+  }
+  for (final p in Lang.fPats) {
+    final m = (p[0] as RegExp).firstMatch(s);
+    if (m == null) continue;
+    var o = p[1] as String;
+    for (var i = 0; i < m.groupCount; i++) {
+      o = o.replaceAll('{$i}', m.group(i + 1) ?? '');
+    }
+    return o;
+  }
+  if (s.contains(' · ')) return s.split(' · ').map(femOf).join(' · ');
+  return s;
+}
+
 String tr(String s) {
-  if (!Lang.en || s.isEmpty) return s;
+  if (s.isEmpty) return s;
+  if (!Lang.en) return Lang.fem ? femOf(s) : s;
   if (!_arRe.hasMatch(s)) return _dg(s);
   final ex = Lang.exact[s];
   if (ex != null) return ex;

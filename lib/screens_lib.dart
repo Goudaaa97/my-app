@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'data.dart';
-import 'screens_today.dart' show TopBand, HowSheet, PAD;
+import 'screens_today.dart' show HowSheet, PAD;
 import 'store.dart';
 import 'theme.dart';
 
@@ -82,8 +82,7 @@ class _LibTabState extends State<LibTab> {
       ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          TopBand(st),
-          Padding(
+            Padding(
             padding: const EdgeInsets.only(left: PAD, right: PAD, top: 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               TC('التمارين', size: 30, w: FontWeight.w800),

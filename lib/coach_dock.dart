@@ -4,9 +4,10 @@ import 'data.dart';
 import 'store.dart';
 import 'theme.dart';
 
-/// اللي تحت في كل الصفحات: زرار «عايز تضيف تمرين؟» وصورة الكوتش رفيق مع سطر
-/// المساعدة. الاتنين جزء من تخطيط الصفحة (مش فوق المحتوى)، فمش بيغطّوا أي حاجة،
-/// وبعد كل مجموعة ناجحة الكوتش بيشجّع في نفس الشريط.
+/// اللي تحت في كل الصفحات: زرار «عايز تضيف تمرين؟» عايم لوحده فوق شريط الكوتش،
+/// وصورة الكوتش رفيق مع سطر المساعدة في الشريط. الاتنين جزء من تخطيط الصفحة
+/// (مش فوق المحتوى)، فمش بيغطّوا أي حاجة، وبعد كل مجموعة ناجحة الكوتش بيشجّع في
+/// نفس الشريط.
 class CoachDock extends StatelessWidget {
   final Store st;
   final VoidCallback onCoach;
@@ -26,6 +27,30 @@ class CoachDock extends StatelessWidget {
   static const String addAr = 'عايز تضيف تمرين؟';
   static const String addEn = 'Add an exercise?';
 
+  static bool isFemale(Store st) => (st.P['sex'] ?? 'm').toString() == 'f';
+
+  /// اسم الكوتش بالصيغة اللي تناسب نوع المستخدم.
+  static String nameFor(Store st) =>
+      Lang.en ? (isFemale(st) ? 'Captain Rafeeqa' : 'Captain Rafiq') : (isFemale(st) ? 'كابتن رفيقة' : 'كابتن رفيق');
+
+  static String shortFor(Store st) =>
+      Lang.en ? (isFemale(st) ? 'Rafeeqa' : 'Rafiq') : (isFemale(st) ? 'رفيقة' : 'رفيق');
+
+  static String addLabel(Store st) =>
+      Lang.en ? addEn : (isFemale(st) ? 'عايزة تضيفي تمرين؟' : addAr);
+
+  static String hint(Store st) => Lang.en
+      ? 'Need a hand? Talk to Coach ${shortFor(st)}'
+      : 'لو احتجت أي مساعدة ادخل كلم الكوتش ${shortFor(st)}';
+
+  /// صورة الكوتش: رفيق للمستخدم ورفيقة للمستخدمة، وبتتغيّر للتعبير المشجّع
+  /// لما الكوتش بيتكلم. نفس الأصول على الويب، فالاتنين متطابقين.
+  static String avatarFor(Store st, {bool? cheering}) {
+    final female = (st.P['sex'] ?? 'm') == 'f';
+    final on = cheering ?? st.cheerText.isNotEmpty;
+    return 'assets/coach/${female ? 'rafeeqa' : 'rafiq'}-${on ? 'encouraging' : 'neutral'}.png';
+  }
+
   @override
   Widget build(BuildContext context) {
     return Column(mainAxisSize: MainAxisSize.min, children: [
@@ -39,7 +64,7 @@ class CoachDock extends StatelessWidget {
 
   Widget _addPill(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(top: 8, bottom: 8),
+      padding: const EdgeInsets.only(top: 10, bottom: 14),
       child: GestureDetector(
         key: const Key('addExPill'),
         onTap: onAddExercise,
@@ -53,7 +78,7 @@ class CoachDock extends StatelessWidget {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             const Icon(Icons.add_rounded, size: 18, color: Color(0xFF141518)),
             const SizedBox(width: 6),
-            TC(Lang.en ? addEn : addAr, size: 14, w: FontWeight.w800, c: const Color(0xFF141518)),
+            TC(addLabel(st), size: 14, w: FontWeight.w800, c: const Color(0xFF141518)),
           ]),
         ),
       ),
@@ -92,8 +117,9 @@ class CoachDock extends StatelessWidget {
               ),
               child: ClipOval(
                 child: Image.asset(
-                  'assets/coach/rafiq.png',
+                  avatarFor(st),
                   fit: BoxFit.cover,
+                  gaplessPlayback: true,
                   errorBuilder: (_, __, ___) => const Center(child: Logo(size: 20)),
                 ),
               ),
@@ -104,7 +130,7 @@ class CoachDock extends StatelessWidget {
             child: AnimatedSwitcher(
               duration: const Duration(milliseconds: 160),
               child: T(
-                msg.isEmpty ? (Lang.en ? hintEn : hintAr) : msg,
+                msg.isEmpty ? hint(st) : msg,
                 key: ValueKey<String>(msg),
                 size: on ? 14.5 : 12.5,
                 w: on ? FontWeight.w800 : FontWeight.w500,

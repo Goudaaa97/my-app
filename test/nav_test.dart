@@ -140,7 +140,7 @@ void main() {
     expect(find.text(CoachDock.hintAr), findsOneWidget);
     await tester.tap(find.byKey(const Key('coachDock')));
     await tester.pumpAndSettle();
-    expect(find.text('اسأل المدرب'), findsWidgets);
+    expect(find.text('كابتن رفيق'), findsWidgets);
   });
 
   testWidgets('زرار اضافة تمرين بيفتح الشيت ويضيف فعلا', (tester) async {

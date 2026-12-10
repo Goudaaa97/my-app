@@ -406,14 +406,22 @@ class BulletList extends StatelessWidget {
 class Logo extends StatelessWidget {
   final double size;
   const Logo({super.key, this.size = 120});
+  // لازم عرض وارتفاع مقفولين: CustomPaint لوحده بياخد عرض الأب (مثلاً عرض
+  // الشاشة جوه ListView) والرسم بيتكبر ويغطّي اللي تحته.
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size(size, size), painter: _LogoPainter());
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: CustomPaint(painter: _LogoPainter()),
+      );
 }
 
 class _LogoPainter extends CustomPainter {
   @override
   void paint(Canvas c, Size size) {
-    final s = size.width / 120;
+    // الرسم بيتمسك بأصغر بعد في المساحة المتاحة: لو الأب أعرض من الطلب
+    // (زي ما بيحصل جوه ListView) الشعار ما يتكبّرش على حساب اللي تحته.
+    final s = math.min(size.width, size.height) / 120;
     void r(double x, double y, double w, double h, double rx, Color col) {
       c.drawRRect(
         RRect.fromRectAndRadius(Rect.fromLTWH(x * s, y * s, w * s, h * s), Radius.circular(rx * s)),

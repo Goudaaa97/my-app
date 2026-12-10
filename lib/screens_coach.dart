@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'coach_dock.dart';
 import 'store.dart';
 import 'theme.dart';
-import 'screens_today.dart' show TopBand, PAD;
+import 'screens_today.dart' show PAD;
 
 class CoachTab extends StatefulWidget {
   final Store st;
@@ -42,12 +43,27 @@ class _CoachTabState extends State<CoachTab> {
           controller: _scroll,
           padding: const EdgeInsets.only(bottom: 12),
           children: [
-            TopBand(st),
-            Padding(
+                Padding(
               padding: const EdgeInsets.only(left: PAD, right: PAD, top: 20),
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                TC('اسأل المدرب', size: 30, w: FontWeight.w800),
-                T('بيشوف سجلّك وجلسة النهارده، ويقدر يعدّل الأوزان في الجدول بنفسه.', size: 16, c: p.mute),
+                Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                  ClipOval(
+                    child: Container(
+                      width: 56,
+                      height: 56,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: p.panel, border: Border.all(color: Yel, width: 2)),
+                      child: Image.asset(CoachDock.avatarFor(st), fit: BoxFit.cover),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      TC(CoachDock.nameFor(st), size: 26, w: FontWeight.w800),
+                      T('بيشوف سجلّك وجلسة النهارده، ويقدر يعدّل الأوزان في الجدول بنفسه. اسأله عن تمرينك، أكلك، أو أي وجع.',
+                          size: 15, c: p.mute),
+                    ]),
+                  ),
+                ]),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Wrap(

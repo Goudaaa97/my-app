@@ -107,6 +107,7 @@ class Store extends ChangeNotifier {
       final f = jsonDecode(sp.getString('food') ?? '{}') as Map<String, dynamic>;
       f.forEach((k, v) => food[k] = v as List);
     } catch (_) {}
+    syncSex();
     ensureJobGym(P);
     themeMode = sp.getString('theme') ?? 'dark';
     sendHealthToCoach = sp.getBool(kHealthConsentKey) ?? kHealthSendDefault;
@@ -178,6 +179,7 @@ class Store extends ChangeNotifier {
         if (fn.isNotEmpty && ((np['name'] ?? '') as String).isEmpty) np['name'] = fn;
       }
       P = np;
+      syncSex();
       ensureJobGym(P);
       cur = (cu.isNotEmpty && cu[0] is Map) ? ((cu[0] as Map)['data'] as Map?)?.cast<String, dynamic>() : null;
       {
@@ -489,6 +491,24 @@ class Store extends ChangeNotifier {
     persist('c');
     bump();
     return true;
+  }
+
+  /// «شيله من المقترح»: بيوقّف التمرين من الجدول عن طريق نفس مسار pause اللي
+  /// الجدول بيقراه (pickAlt بيرجّع -1 للتمرين الموقوف)، وبيشيله من جلسة النهارده.
+  /// ترجّعه تاني من المكتبة في أي وقت.
+  void dropFromPlan(Map<String, dynamic> e) {
+    final k = (e['k'] ?? '').toString();
+    final alt = (e['alt'] as num?)?.toInt() ?? 0;
+    setExSt(nameOf(k, alt), 'pause', true);
+    final c = cur;
+    if (c != null) {
+      final list = ((c['ex'] as List?) ?? <dynamic>[])
+          .where((x) => !(x is Map && x['k'] == k && ((x['alt'] as num?)?.toInt() ?? 0) == alt))
+          .toList();
+      c['ex'] = list;
+      persist('c');
+    }
+    bump();
   }
 
   bool inToday(String k, int alt) => ((cur?['ex'] as List?) ?? <dynamic>[])
@@ -957,6 +977,7 @@ class Store extends ChangeNotifier {
 
   void setP(String k, Object v) {
     P[k] = v;
+    if (k == 'sex') syncSex();
     if (k == 'plan') {
       P['idx'] = 0;
       newCur();
@@ -1422,12 +1443,17 @@ class Store extends ChangeNotifier {
   }
 
   void cheer(String kind) {
-    final a = (site['CHEER'] as Map?)?[kind] as List?;
+    // كل نوع له قايمة جُمل خاصة بيه: CHEER للرجالة وCHEERF للستات،
+    // وكده النص اللي بيتعرض هو نفسه اللي بيتشغّل صوته.
+    final pools = (site[Lang.fem ? 'CHEERF' : 'CHEER'] ?? site['CHEER']) as Map?;
+    final a = pools?[kind] as List?;
     if (a == null || a.isEmpty) return;
     cheerText = a[math.Random().nextInt(a.length)].toString();
     cheerBig = kind != 'set';
     onVibrate?.call(kind == 'set' ? 20 : 50);
-    final voice = ((site['VOICE'] as Map?)?[cheerText] ?? '').toString();
+    // ملف الصوت بيتختار حسب النوع: الصوت المؤنث في VOICEF، والذكر في VOICE.
+    final vmap = (Lang.fem ? site['VOICEF'] : site['VOICE']) as Map?;
+    final voice = (vmap?[cheerText] ?? '').toString();
     onCheer?.call(kind, cheerText, cheerBig, voice);
     bump();
     _cheerTimer?.cancel();
@@ -1642,13 +1668,32 @@ class Store extends ChangeNotifier {
   bool subPro = false;
   String subExpires = '';
   String priceM = '99';
-  String priceY = '799';
+  String priceQ = '249';
+  String priceY = '699';
+  String priceYW = '799';
+
+  /// السعر اللي بيتحوّل للباقة المختارة (المصدر: دالة pay على السيرفر).
+  String priceFor(String p) => p == 'yearly' ? priceY : (p == 'quarterly' ? priceQ : priceM);
+
+  /// اللغة المؤنثة للنصوص اللي بتكلّم المستخدمة بتتبع نفس إعداد النوع.
+  void syncSex() {
+    Lang.fem = (P['sex'] ?? 'm').toString() == 'f';
+  }
   String fawryRef = '';
   String fawryAmt = '';
   String subMsg = '';
 
-  Future<void> loadSub2() async {
-    if (!signedIn) return;
+  /// [checking] = المستخدم دوس «دفعت؟ اتأكد»: لازم ياخد رد واضح مهما حصل.
+  Future<void> loadSub2({bool checking = false}) async {
+    if (!signedIn) {
+      subMsg = Lang.en ? 'Sign in first so we can check the payment.' : 'لازم تدخل بحسابك الأول عشان نتأكد من الدفع.';
+      bump();
+      return;
+    }
+    if (checking) {
+      subMsg = Lang.en ? 'Checking the payment…' : 'بنتأكد من الدفع…';
+      bump();
+    }
     try {
       final d = await Api.fn('pay', {'action': 'status'});
       final sub = d['sub'] as Map?;
@@ -1658,7 +1703,9 @@ class Store extends ChangeNotifier {
       final plans = d['plans'] as Map?;
       if (plans != null) {
         priceM = (plans['monthly'] ?? priceM).toString();
+        if (plans['quarterly'] != null) priceQ = plans['quarterly'].toString();
         priceY = (plans['yearly'] ?? priceY).toString();
+        if (plans['yearly_was'] != null) priceYW = plans['yearly_was'].toString();
       }
       final l = d['last'] as Map?;
       if (l != null && l['provider'] == 'fawry' && l['status'] == 'pending') {
@@ -1670,8 +1717,16 @@ class Store extends ChangeNotifier {
       subText = subPro
           ? 'انت مشترك Pro لحد $subExpires. تقدر تجدد قبلها والمدة بتتزوّد.'
           : 'انت على الباقة المجانية: 5 رسايل للمدرب الذكي في اليوم.';
+      if (checking) {
+        subMsg = subPro
+            ? (Lang.en ? 'Your Pro is active. Enjoy the coach!' : 'اتفعّل اشتراكك Pro. استمتع بالمدرب!')
+            : (Lang.en ? 'No payment confirmation yet. If you paid, wait a minute and try again.' : 'لسه ما وصلش تأكيد الدفع. لو دفعت، استنى دقيقة وجرّب تاني.');
+      }
     } catch (_) {
       subText = 'مقدرتش أجيب حالة الاشتراك دلوقتي.';
+      if (checking) {
+        subMsg = Lang.en ? "Couldn't check the payment. Check the connection and try again." : 'مقدرتش أتأكد من الدفع دلوقتي. اتأكد من النت وجرّب تاني.';
+      }
     }
     bump();
   }

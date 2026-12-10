@@ -40,7 +40,14 @@ Widget shell(Store st, {bool en = false}) => AnimatedBuilder(
 Future<void> precacheAvatar(WidgetTester tester) async {
   final ctx = tester.element(find.byType(MaterialApp));
   await tester.runAsync(() async {
-    await precacheImage(const AssetImage('assets/coach/rafiq.png'), ctx);
+    for (final f in const [
+      'rafiq-neutral',
+      'rafiq-encouraging',
+      'rafeeqa-neutral',
+      'rafeeqa-encouraging',
+    ]) {
+      await precacheImage(AssetImage('assets/coach/$f.png'), ctx);
+    }
   });
   await tester.pump();
 }
@@ -51,8 +58,12 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     Lang.en = false;
+    Lang.fem = false;
   });
-  tearDown(() => Lang.en = false);
+  tearDown(() {
+    Lang.en = false;
+    Lang.fem = false;
+  });
 
   testWidgets('shots', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
@@ -77,6 +88,11 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/03-ar-cheer.png'));
+
+    // كارت التمرين بعد السكرول: زرار «شيله من المقترح» و«+ مجموعة» و«بدّل التمرين»
+    await tester.drag(find.byType(ListView).first, const Offset(0, -900));
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/19-ar-card.png'));
     await tester.pump(const Duration(seconds: 3));
 
     // زرار اضافة تمرين
@@ -123,5 +139,46 @@ void main() {
     await tester.tap(find.byKey(const Key('addExPill')));
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/13-en-addex.png'));
+  });
+
+  testWidgets('shots ar female', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final st = await boot(tester);
+    st.P['sex'] = 'f';
+    st.syncSex();
+    st.bump();
+    await tester.pumpWidget(shell(st));
+    await tester.pump(const Duration(milliseconds: 80));
+    await precacheAvatar(tester);
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/14-ar-f-page.png'));
+
+    st.cheer('set');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/15-ar-f-cheer.png'));
+    await tester.pump(const Duration(seconds: 3));
+
+    st.tabReq = 'ai';
+    st.bump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/16-ar-f-coach.png'));
+
+    st.tabReq = 'lib';
+    st.bump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/17-ar-f-lib.png'));
+
+    st.tabReq = 'food';
+    st.bump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pump(const Duration(milliseconds: 600));
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/18-ar-f-food.png'));
   });
 }

@@ -67,9 +67,9 @@ class _AuthScreenState extends State<AuthScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
           children: [
             const SizedBox(height: 24),
-            const TC('رفيق الحديد', size: 44, c: Colors.white),
+            const Center(child: TC('رفيق الحديد', size: 44, c: Colors.white)),
             const SizedBox(height: 12),
-            const Logo(size: 76),
+            const Center(child: Logo(size: 76)),
             const SizedBox(height: 12),
             const T('ادخل بحسابك عشان تمارينك وأكلك يتحفظوا ويتابعوك من أي موبايل.', size: 16, c: DimTxt),
             const SizedBox(height: 12),

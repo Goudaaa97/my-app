@@ -171,8 +171,7 @@ class _TodayTabState extends State<TodayTab> {
       ListView(
         padding: const EdgeInsets.only(bottom: 24),
         children: [
-          TopBand(st),
-          Padding(
+            Padding(
             padding: const EdgeInsets.only(left: PAD, right: PAD, top: 20),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               TC('النهارده: ${c['name']}', size: 30, w: FontWeight.w800),
@@ -448,6 +447,35 @@ class _TodayTabState extends State<TodayTab> {
                   setState(() => st.swapEx(e));
                 },
                 child: const T('بدّل التمرين', size: 14, w: FontWeight.w600, c: Blue),
+              ),
+              const SizedBox(width: 8),
+              T('·', size: 14, c: p.mute),
+              const SizedBox(width: 8),
+              GestureDetector(
+                onTap: () async {
+                  final has = (e['sets'] as List).any((x) =>
+                      ((x['w'] ?? '').toString().trim().isNotEmpty) ||
+                      ((x['r'] ?? '').toString().trim().isNotEmpty) ||
+                      ((x['d'] as num?)?.toInt() == 1));
+                  if (has) {
+                    final ok = await showDialog<bool>(
+                      context: context,
+                      builder: (c) => AlertDialog(
+                        content: const T('التمرين ده فيه أرقام مسجّلة. أشيله من المقترح؟', size: 15),
+                        actions: [
+                          TextButton(onPressed: () => Navigator.of(c).pop(false), child: const T('لأ', size: 14)),
+                          TextButton(onPressed: () => Navigator.of(c).pop(true), child: const T('أيوه، شيله', size: 14)),
+                        ],
+                      ),
+                    );
+                    if (ok != true) return;
+                    if (!mounted) return;
+                  }
+                  final m = ScaffoldMessenger.maybeOf(context);
+                  setState(() => st.dropFromPlan(e));
+                  m?.showSnackBar(const SnackBar(content: Text('اتشال من مقترح النهارده — ترجّعه من المكتبة')));
+                },
+                child: const T('شيله من المقترح', size: 14, w: FontWeight.w600, c: Red),
               ),
             ]),
           ),

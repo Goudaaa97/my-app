@@ -98,10 +98,24 @@ class Reminder {
     await init();
     try {
       final android = _p.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
-      final granted = await android?.requestNotificationsPermission();
-      return granted ?? true;
+      final asked = await android?.requestNotificationsPermission();
+      // المصدر الحقيقي للحقيقة هو حالة الإشعارات نفسها: لو التطبيق مسموح له
+      // بالإشعارات بالفعل، الطلب بيرجع false في بعض الأجهزة والمفتاح كان بيقفل بلا سبب.
+      final enabled = await android?.areNotificationsEnabled();
+      if (enabled != null) return enabled;
+      return asked ?? true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// عدد التنبيهات المجدولة فعلًا — للتأكد إن الجدولة نجحت مش بس إن المفتاح اتفتح.
+  static Future<int> pending() async {
+    await init();
+    try {
+      return (await _p.pendingNotificationRequests()).length;
+    } catch (_) {
+      return 0;
     }
   }
 }
@@ -121,7 +135,7 @@ class CheerVoice {
       }
       final i = 1 + _r.nextInt(9);
       await _p.stop();
-      await _p.play(AssetSource('cheer/cheer_$i.wav'));
+      await _p.play(AssetSource('cheer/${Lang.fem ? 'cheer_f' : 'cheer_'}$i.wav'));
     } catch (_) {}
   }
 }
@@ -335,6 +349,7 @@ class _ExtrasPanelsState extends State<ExtrasPanels> {
   bool remOn = false;
   int h = 18, m = 0;
   String note = '';
+  bool noteOk = false;
   int restS = 90;
   bool snd = true, vib = true, cheerSnd = true, bio = false;
   String bn = '';
@@ -388,16 +403,30 @@ class _ExtrasPanelsState extends State<ExtrasPanels> {
           ),
           Wrap(spacing: 6, runSpacing: 6, children: [
             ChipBtn('شغّال', on: remOn, onClick: () async {
+              setState(() {
+                note = Lang.en ? 'Turning the reminder on…' : 'بشفعّل التنبيه…';
+                noteOk = true;
+              });
               final ok = await Reminder.askPermission();
               if (!ok) {
-                setState(() => note = Lang.en ? 'Notifications are blocked. Allow them from phone settings.' : 'الإشعارات مقفولة. فعّلها من إعدادات الموبايل.');
+                setState(() {
+                  noteOk = false;
+                  note = Lang.en
+                      ? 'Notifications are blocked for the app. Allow them from phone settings, then try again.'
+                      : 'الإشعارات مقفولة للتطبيق. فعّلها من إعدادات الموبايل وبعدين جرّب تاني.';
+                });
                 return;
               }
               await X.setFlag('rem_on', true);
               await Reminder.schedule();
+              final n = await Reminder.pending();
+              final hh = h.toString().padLeft(2, '0'), mm = m.toString().padLeft(2, '0');
               setState(() {
                 remOn = true;
-                note = '';
+                noteOk = n > 0;
+                note = n > 0
+                    ? (Lang.en ? 'Reminder is on, every day at $hh:$mm.' : 'التنبيه اتفعّل، كل يوم الساعة $hh:$mm.')
+                    : (Lang.en ? "The reminder did not get scheduled. Check the app's notification settings." : 'التنبيه ما اتظبطش. بص على إعدادات إشعارات التطبيق.');
               });
             }),
             ChipBtn('مقفول', on: !remOn, onClick: () async {
@@ -422,7 +451,7 @@ class _ExtrasPanelsState extends State<ExtrasPanels> {
           if (note.isNotEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 6),
-              child: T(note, size: 13, c: Red),
+              child: T(note, size: 13, c: noteOk ? Grn : Red),
             ),
           Padding(
             padding: const EdgeInsets.only(top: 6),
