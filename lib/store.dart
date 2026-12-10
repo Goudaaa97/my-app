@@ -314,7 +314,7 @@ class Store extends ChangeNotifier {
       }
     } on ApiError catch (e) {
       final m = e.json?['msg'] as String?;
-      say((m == null || m.isEmpty) ? 'ما قدرتش أعمل الحساب. جرّب إيميل أو باسورد تاني (6 حروف على الأقل).' : m);
+      say((m == null || m.isEmpty) ? 'ما قدرتش أعمل الحساب. جرّب إيميل تاني أو باسورد أطول (8 خانات على الأقل).' : m);
     } catch (_) {
       say('اتأكد من النت وجرّب تاني.');
     }

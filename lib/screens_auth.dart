@@ -96,12 +96,26 @@ class _AuthScreenState extends State<AuthScreen> {
             ],
             Lbl('الإيميل', c: _AuthLbl, child: Field(email, onChange: (v) => setState(() => email = v), kb: TextInputType.emailAddress, dark: true)),
             const SizedBox(height: 12),
-            Lbl('الباسورد (6 حروف على الأقل)', c: _AuthLbl, child: Field(pass, onChange: (v) => setState(() => pass = v), kb: TextInputType.visiblePassword, dark: true, password: true)),
+            // من غير أي كلام عن الحد الأدنى في الدخول: السيرفر هو اللي بيحكم،
+            // وحساب قديم بـ6-7 خانات لازم يقدر يدخل. الحد الأدنى بيتقال في
+            // إنشاء الحساب بس (تحت الخانة).
+            Lbl('الباسورد', c: _AuthLbl, child: Field(pass, onChange: (v) => setState(() => pass = v), kb: TextInputType.visiblePassword, dark: true, password: true)),
+            if (signUp)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: T('8 خانات على الأقل، حروف أو أرقام', size: 12, c: _AuthLbl),
+              ),
             const SizedBox(height: 12),
             Btn(st.loading ? 'لحظة…' : (signUp ? 'اعمل الحساب' : 'دخول'), enabled: !st.loading, onClick: () {
               final ph = phone.replaceAll(RegExp(r'[^0-9]'), '');
-              if (email.trim().isEmpty || pass.length < 6) {
-                setState(() => msg = 'اكتب الإيميل والباسورد (6 حروف على الأقل).');
+              if (email.trim().isEmpty || pass.isEmpty) {
+                setState(() => msg = 'اكتب الإيميل والباسورد.');
+                return;
+              }
+              // الحد الأدنى بيتفرض عند إنشاء الحساب بس؛ وقت الدخول السيرفر هو
+              // اللي بيحكم، عشان حساب قديم ما يتقفلش على صاحبه.
+              if (signUp && pass.length < 8) {
+                setState(() => msg = 'الباسورد لازم يكون 8 خانات على الأقل.');
                 return;
               }
               if (signUp && name.trim().length < 2) {
