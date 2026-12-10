@@ -6,4 +6,4 @@
 library;
 
 const String kAppVersion = '0.27.1';
-const int kAppBuild = 47;
+const int kAppBuild = 48;
