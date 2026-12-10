@@ -399,7 +399,7 @@ class _TodayTabState extends State<TodayTab> {
                         onTap: () {
                           setState(() => st.removeSet(e, j));
                           ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                            content: Text('اتمسحت المجموعة'),
+                            content: T('اتمسحت المجموعة'),
                             duration: Duration(seconds: 2),
                           ));
                         },
@@ -473,7 +473,7 @@ class _TodayTabState extends State<TodayTab> {
                   }
                   final m = ScaffoldMessenger.maybeOf(context);
                   setState(() => st.dropFromPlan(e));
-                  m?.showSnackBar(const SnackBar(content: Text('اتشال من مقترح النهارده — ترجّعه من المكتبة')));
+                  m?.showSnackBar(const SnackBar(content: T('اتشال من مقترح النهارده — ترجّعه من المكتبة')));
                 },
                 child: const T('شيله من المقترح', size: 14, w: FontWeight.w600, c: Red),
               ),

@@ -429,7 +429,7 @@ class _MeTabState extends State<MeTab> {
                         padding: const EdgeInsets.only(top: 12, bottom: 4),
                         child: TC('قراءة المدرب للتقرير', size: 16, w: FontWeight.w800),
                       ),
-                      BulletList(notes, size: 15),
+                      BulletList(notes, size: 15, raw: true),
                     ],
                     if (st.ibPrev != null)
                       Padding(

@@ -47,6 +47,9 @@ class T extends StatelessWidget {
   final bool ltr;
   final int maxLines;
   final TextOverflow overflow;
+  // raw: stored/user text (coach notes, typed notes). Shown exactly as written
+  // in both languages, the same way the website shows it. Never translated.
+  final bool raw;
   const T(this.text,
       {super.key,
       this.size = 16,
@@ -57,13 +60,14 @@ class T extends StatelessWidget {
       this.lh,
       this.ltr = false,
       this.maxLines = 1 << 20,
-      this.overflow = TextOverflow.clip});
+      this.overflow = TextOverflow.clip,
+      this.raw = false});
 
   @override
   Widget build(BuildContext context) {
     final p = palOf(context);
     final s = Text(
-      tr(text),
+      raw ? text : tr(text),
       textAlign: align,
       maxLines: maxLines,
       overflow: overflow,
@@ -381,7 +385,8 @@ class BulletList extends StatelessWidget {
   final List<String> items;
   final double size;
   final Color? c;
-  const BulletList(this.items, {super.key, this.size = 14, this.c});
+  final bool raw;
+  const BulletList(this.items, {super.key, this.size = 14, this.c, this.raw = false});
   @override
   Widget build(BuildContext context) {
     final p = palOf(context);
@@ -394,7 +399,7 @@ class BulletList extends StatelessWidget {
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   T('•', size: size, c: c ?? p.ink),
                   const SizedBox(width: 8),
-                  Expanded(child: T(it, size: size, c: c ?? p.ink)),
+                  Expanded(child: T(it, size: size, c: c ?? p.ink, raw: raw)),
                 ]),
               ))
           .toList(),

@@ -287,7 +287,7 @@ class _FoodTabState extends State<FoodTab> {
                           setState(() {});
                           if (r == null && mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('مفيش بديل قريب بنفس السعرات')),
+                              const SnackBar(content: T('مفيش بديل قريب بنفس السعرات')),
                             );
                           }
                         },
@@ -452,7 +452,7 @@ class _LogTabState extends State<LogTab> {
                     if (pts.isEmpty) return const SizedBox.shrink();
                     return Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: LineChart(pts, color: Grn, valueLabel: (v) => '${n1(v)} كجم', height: 190),
+                      child: LineChart(pts, color: Grn, valueLabel: (v) => tr('${n1(v)} كجم'), height: 190),
                     );
                   }),
                 ]),
@@ -469,7 +469,7 @@ class _LogTabState extends State<LogTab> {
                     TC('تطوّر وزن الجسم', size: 18, w: FontWeight.w800),
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
-                      child: LineChart(bw, color: Blue, avgLine: movAvg(bw), padLo: 1, padHi: 1, valueLabel: (v) => '${n1(v)} كجم', height: 170),
+                      child: LineChart(bw, color: Blue, avgLine: movAvg(bw), padLo: 1, padHi: 1, valueLabel: (v) => tr('${n1(v)} كجم'), height: 170),
                     ),
                   ]),
                 ),
@@ -527,7 +527,7 @@ class _LogTabState extends State<LogTab> {
                         if ((s['notes'] ?? '').toString().isNotEmpty)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
-                            child: T((s['notes'] ?? '').toString(), size: 13, c: p.mute),
+                            child: T((s['notes'] ?? '').toString(), size: 13, c: p.mute, raw: true),
                           ),
                       ],
                       const SizedBox(height: 8),
@@ -560,7 +560,10 @@ class _LogTabState extends State<LogTab> {
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         TC((a['t'] ?? '').toString(), size: 16, w: FontWeight.w800),
-                        T('${a['d']} · ${dateStr('long', num_(a['at']).toInt())}', size: 14, c: p.mute),
+                        Wrap(children: [
+                          T((a['d'] ?? '').toString(), size: 14, c: p.mute),
+                          T(' · ${dateStr('long', num_(a['at']).toInt())}', size: 14, c: p.mute),
+                        ]),
                       ]),
                     ),
                   ]),

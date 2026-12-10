@@ -17,6 +17,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'data.dart';
 import 'installer.dart';
 import 'version.dart';
 
@@ -169,13 +170,13 @@ class UpdateChecker {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text('عندك آخر نسخة',
+            Text(tr('عندك آخر نسخة'),
                 style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text('build $installedBuild',
                 style: TextStyle(fontSize: 13, color: Theme.of(ctx).hintColor)),
             const SizedBox(height: 16),
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام')),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tr('تمام'))),
           ],
         ),
       ),
@@ -393,7 +394,7 @@ class _UpdateSheetState extends State<UpdateSheet> {
         ),
         const SizedBox(height: 8),
         Text(
-          _total > 0 ? '${_mb(_got)} من ${_mb(_total)} ميجا$pct' : '${_mb(_got)} ميجا',
+          tr(_total > 0 ? '${_mb(_got)} من ${_mb(_total)} ميجا$pct' : '${_mb(_got)} ميجا'),
           style: TextStyle(fontSize: 13, color: Theme.of(context).hintColor),
         ),
       ],
@@ -409,30 +410,30 @@ class _UpdateSheetState extends State<UpdateSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('فيه نسخة جديدة ${u.latest}',
+          Text(tr('فيه نسخة جديدة ${u.latest}'),
               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
-          Text('عندك build ${widget.installedBuild} · الجديدة build ${u.build}',
+          Text(tr('عندك build ${widget.installedBuild} · الجديدة build ${u.build}'),
               style: hint),
           if (u.notes.isNotEmpty) ...[
             const SizedBox(height: 12),
             for (final n in u.notes)
               Padding(
                 padding: const EdgeInsets.only(bottom: 6),
-                child: Text('• $n'),
+                child: Text(tr('• $n')),
               ),
           ],
           const SizedBox(height: 16),
           if (_s == _Stage.idle) ...[
             FilledButton(
               onPressed: _busy ? null : _start,
-              child: const Text('حدّث دلوقتي'),
+              child: Text(tr('حدّث دلوقتي')),
             ),
             const SizedBox(height: 6),
-            Text('التطبيق هينزّل النسخة الجديدة لوحده، وفي الآخر شاشة التثبيت '
-                'بتطلعلك تدوس «تثبيت» مرة واحدة.', style: hint),
+            Text(tr('التطبيق هينزّل النسخة الجديدة لوحده، وفي الآخر شاشة التثبيت '
+                'بتطلعلك تدوس «تثبيت» مرة واحدة.'), style: hint),
             const SizedBox(height: 6),
-            TextButton(onPressed: _openSite, child: const Text('أو حمّل من الموقع')),
+            TextButton(onPressed: _openSite, child: Text(tr('أو حمّل من الموقع'))),
             if (!_forced)
               TextButton(
                 onPressed: () async {
@@ -440,56 +441,56 @@ class _UpdateSheetState extends State<UpdateSheet> {
                   await sp.setInt(UpdateChecker._kSkipped, u.build);
                   if (context.mounted) Navigator.pop(context);
                 },
-                child: const Text('بعدين'),
+                child: Text(tr('بعدين')),
               ),
           ],
           if (_s == _Stage.downloading) ...[
             _progress(),
             const SizedBox(height: 10),
-            TextButton(onPressed: _cancel, child: const Text('إلغاء التحميل')),
+            TextButton(onPressed: _cancel, child: Text(tr('إلغاء التحميل'))),
           ],
           if (_s == _Stage.verifying)
             Row(children: [
               const SizedBox(
                   width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
               const SizedBox(width: 10),
-              Expanded(child: Text('بنتأكد من الملف…', style: hint)),
+              Expanded(child: Text(tr('بنتأكد من الملف…'), style: hint)),
             ]),
           if (_s == _Stage.installing)
             Row(children: [
               const SizedBox(
                   width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
               const SizedBox(width: 10),
-              Expanded(child: Text('بنجهّز شاشة التثبيت…', style: hint)),
+              Expanded(child: Text(tr('بنجهّز شاشة التثبيت…'), style: hint)),
             ]),
           if (_s == _Stage.permission) ...[
-            const Text('محتاجين إذن مرة واحدة بس: التطبيق لازم يكون مسموح له '
+            Text(tr('محتاجين إذن مرة واحدة بس: التطبيق لازم يكون مسموح له '
                 'يثبّت تطبيقات. دوس «افتح الإعدادات» وفعّل السماح، وبعدها ارجع '
-                'دوس «كمّل التثبيت».'),
+                'دوس «كمّل التثبيت».')),
             const SizedBox(height: 12),
             FilledButton(
               onPressed: () => ApkInstaller.openInstallSettings(),
-              child: const Text('افتح الإعدادات'),
+              child: Text(tr('افتح الإعدادات')),
             ),
             const SizedBox(height: 6),
             FilledButton.tonal(
               onPressed: _busy ? null : _installNow,
-              child: const Text('كمّل التثبيت'),
+              child: Text(tr('كمّل التثبيت')),
             ),
           ],
           if (_s == _Stage.done) ...[
-            const Text('شاشة التثبيت اتفتحت. دوس «تثبيت» وخلاص. '
-                'بياناتك وحسابك هيفضلوا زي ما هما.'),
+            Text(tr('شاشة التثبيت اتفتحت. دوس «تثبيت» وخلاص. '
+                'بياناتك وحسابك هيفضلوا زي ما هما.')),
             const SizedBox(height: 12),
             TextButton(
-                onPressed: () => Navigator.pop(context), child: const Text('تمام')),
+                onPressed: () => Navigator.pop(context), child: Text(tr('تمام'))),
           ],
           if (_s == _Stage.failed) ...[
-            Text(_err),
+            Text(tr(_err)),
             const SizedBox(height: 12),
-            FilledButton(onPressed: _busy ? null : _start, child: const Text('جرّب تاني')),
+            FilledButton(onPressed: _busy ? null : _start, child: Text(tr('جرّب تاني'))),
             const SizedBox(height: 6),
-            TextButton(onPressed: _openSite, child: const Text('حمّل من الموقع')),
+            TextButton(onPressed: _openSite, child: Text(tr('حمّل من الموقع'))),
           ],
         ],
       ),
