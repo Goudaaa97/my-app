@@ -101,5 +101,27 @@ void main() {
     await tester.tap(find.byKey(const Key('menuBtn')).first);
     await tester.pumpAndSettle();
     await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/06-en-drawer.png'));
+    await tester.tapAt(const Offset(370, 400));
+    await tester.pumpAndSettle();
+
+    Future<void> shot(String tab, String name) async {
+      st.tabReq = tab;
+      st.bump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump(const Duration(milliseconds: 600));
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/$name'));
+    }
+
+    await shot('lib', '07-en-lib.png');
+    await shot('food', '08-en-food.png');
+    await shot('log', '09-en-log.png');
+    await shot('me', '10-en-me.png');
+    await shot('ai', '11-en-coach.png');
+    await shot('day', '12-en-today.png');
+
+    await tester.tap(find.byKey(const Key('addExPill')));
+    await tester.pumpAndSettle();
+    await expectLater(find.byType(MaterialApp), matchesGoldenFile('shots/13-en-addex.png'));
   });
 }

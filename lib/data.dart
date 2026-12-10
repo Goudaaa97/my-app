@@ -381,9 +381,25 @@ class Lang {
       exact = e;
       final p = j['pat'] as List;
       final l = <List<dynamic>>[];
+      final ph = RegExp(r'^\{#?(\d+)\}');
       for (final a in p) {
-        final src = RegExp.escape(a[0] as String).replaceAllMapped(RegExp(r'\\\{#\\d\\\}'), (m) => r'([0-9٠-٩٫٬.,]+)').replaceAllMapped(RegExp(r'\\\{\\d\\\}'), (m) => r'(.+?)');
-        l.add([RegExp('^$src\$'), a[1] as String]);
+        final raw = a[0] as String;
+        final sb = StringBuffer('^');
+        var i = 0;
+        while (i < raw.length) {
+          if (raw[i] == '{') {
+            final m = ph.firstMatch(raw.substring(i));
+            if (m != null) {
+              sb.write(raw[i + 1] == '#' ? r'([0-9٠-٩٫٬.,]+)' : r'(.+?)');
+              i += m.group(0)!.length;
+              continue;
+            }
+          }
+          sb.write(RegExp.escape(raw[i]));
+          i++;
+        }
+        sb.write(r'$');
+        l.add([RegExp(sb.toString()), a[1] as String]);
       }
       pats = l;
     } catch (_) {}
@@ -417,15 +433,19 @@ String tr(String s) {
   final t = s.trim();
   if (t != s) return s.replaceAll(t, tr(t));
   if (s.endsWith(' ✓')) return '${tr(s.substring(0, s.length - 2))} ✓';
+  if (s.startsWith('•')) {
+    final m = RegExp(r'^(•\s*)(.*)$').firstMatch(s);
+    if (m != null) return '${m.group(1)}${tr(m.group(2)!)}';
+  }
   for (final p in Lang.pats) {
     final m = (p[0] as RegExp).firstMatch(s);
     if (m == null) continue;
     var o = p[1] as String;
-    for (var i = 1; i <= m.groupCount; i++) {
-      o = o.replaceAll('{$i}', tr(m.group(i) ?? ''));
+    for (var i = 0; i < m.groupCount; i++) {
+      o = o.replaceAll('{$i}', tr(m.group(i + 1) ?? ''));
     }
     return o;
   }
-  if (s.contains(' · ')) return s.split(' · ').map(tr).join(' · ');
+  if (s.contains('·')) return s.split('·').map(tr).join('·');
   return _dg(s);
 }
