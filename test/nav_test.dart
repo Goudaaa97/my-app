@@ -63,6 +63,23 @@ void main() {
     expect(find.byKey(const Key('coachDock')), findsOneWidget);
   });
 
+  testWidgets('زرار القايمة على نفس جنب الدرج: يمين في العربي وشمال في الإنجليزي', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final st = await boot(tester);
+    await tester.pumpWidget(shell(st));
+    await tester.pump(const Duration(milliseconds: 60));
+    final ar = tester.getCenter(find.byKey(const Key('menuBtn')).first);
+    expect(ar.dx, greaterThan(390 / 2), reason: 'في العربي الزرار لازم يبقى على اليمين');
+
+    Lang.en = true;
+    await tester.pumpWidget(shell(st, en: true));
+    await tester.pump(const Duration(milliseconds: 60));
+    final en = tester.getCenter(find.byKey(const Key('menuBtn')).first);
+    expect(en.dx, lessThan(390 / 2), reason: 'في الإنجليزي الزرار لازم يبقى على الشمال');
+  });
+
   testWidgets('القايمة بتفتح من اليمين في العربي', (tester) async {
     tester.view.physicalSize = const Size(390 * 3, 844 * 3);
     tester.view.devicePixelRatio = 3;

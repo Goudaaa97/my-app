@@ -87,11 +87,7 @@ class TopBand extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         T('${first.isNotEmpty ? 'أهلًا يا $first · ' : ''}${dateStr('band')}', size: 15, c: DimTxt),
         Row(children: [
-          TC('رفيق الحديد', size: 40, c: Colors.white),
-          const SizedBox(width: 12),
-          const Logo(size: 44),
-          const Spacer(),
-          if (st.openMenu != null)
+          if (st.openMenu != null) ...[
             GestureDetector(
               key: const Key('menuBtn'),
               onTap: st.openMenu,
@@ -110,6 +106,18 @@ class TopBand extends StatelessWidget {
                 ]),
               ),
             ),
+            const SizedBox(width: 10),
+          ],
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: TC('رفيق الحديد', size: 40, c: Colors.white),
+            ),
+          ),
+          const SizedBox(width: 12),
+          const Logo(size: 44),
+          const Spacer(),
         ]),
         Padding(
           padding: const EdgeInsets.only(top: 10),
