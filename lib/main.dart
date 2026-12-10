@@ -340,7 +340,7 @@ class _RootState extends State<Root> {
         CoachDock(
           st: st,
           onCoach: () => setState(() => tab = 'ai'),
-          onAddExercise: () => AddExerciseSheet.open(context, st),
+          onAddExercise: tab == 'day' ? () => AddExerciseSheet.open(context, st) : null,
         ),
         SizedBox(height: MediaQuery.of(context).padding.bottom),
       ]),

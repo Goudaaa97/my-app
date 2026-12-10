@@ -108,6 +108,31 @@ void main() {
     expect(r.left, closeTo(0, 1), reason: 'القايمة لازم تلزق في الشمال');
   });
 
+
+  testWidgets('زرار اضافة تمرين في صفحات التمرين بس، وشريط الكوتش في كل الصفحات', (tester) async {
+    tester.view.physicalSize = const Size(390 * 3, 844 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final st = await boot(tester);
+    await tester.pumpWidget(shell(st));
+    await tester.pump(const Duration(milliseconds: 80));
+
+    expect(find.byKey(const Key('addExPill')), findsOneWidget);
+    expect(find.byKey(const Key('coachDock')), findsOneWidget);
+
+    for (final tab in ['lib', 'food', 'log', 'me', 'ai']) {
+      st.tabReq = tab;
+      st.bump();
+      await tester.pump(const Duration(milliseconds: 120));
+      expect(find.byKey(const Key('addExPill')), findsNothing, reason: 'pill should be hidden on ' + tab);
+      expect(find.byKey(const Key('coachDock')), findsOneWidget, reason: 'coach bar must stay on ' + tab);
+    }
+
+    st.tabReq = 'day';
+    st.bump();
+    await tester.pump(const Duration(milliseconds: 120));
+    expect(find.byKey(const Key('addExPill')), findsOneWidget);
+  });
   testWidgets('الدوس على الكوتش بيفتح شات المدرب', (tester) async {
     final st = await boot(tester);
     await tester.pumpWidget(shell(st));

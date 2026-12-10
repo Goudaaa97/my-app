@@ -10,13 +10,15 @@ import 'theme.dart';
 class CoachDock extends StatelessWidget {
   final Store st;
   final VoidCallback onCoach;
-  final VoidCallback onAddExercise;
+
+  /// بيبان زرار «عايز تضيف تمرين؟» بس في صفحات التمرين (تمرينة النهارده).
+  final VoidCallback? onAddExercise;
 
   const CoachDock({
     super.key,
     required this.st,
     required this.onCoach,
-    required this.onAddExercise,
+    this.onAddExercise,
   });
 
   static const String hintAr = 'لو احتجت أي مساعدة ادخل كلم الكوتش رفيق';
@@ -27,7 +29,7 @@ class CoachDock extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      _addPill(context),
+      if (onAddExercise != null) _addPill(context),
       Padding(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
         child: _coachBar(context),
