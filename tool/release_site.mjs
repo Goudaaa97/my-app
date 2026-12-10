@@ -6,6 +6,10 @@
  *   1) بيحط الـAPK في الموقع باسم ثابت: download/rafiq-elhadid.apk
  *   2) بيكتب version.json (نفس الملف اللي التطبيق والموقع بيقروا منه)
  *
+ * وقبل ما يكتب أي حاجة بيفحص صفحة الأدمن (tool/check_site_admin.mjs):
+ * لو /admin أو /admin-en/ فقدوا Activate Pro أو Cancel Pro أو خانة المبلغ
+ * أو اختيار Cash، النشر بيقف. وبنفس الفحص على الموقع الحقيقي مع --verify.
+ *
  * الاستخدام:
  *   node tool/release_site.mjs --version 0.19.0 --build 19 \
  *        --apk build/app/outputs/flutter-apk/app-release.apk \
@@ -17,6 +21,7 @@
 import { createHash } from 'node:crypto';
 import { copyFileSync, existsSync, readFileSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { runCheck } from './check_site_admin.mjs';
 
 const argv = process.argv.slice(2);
 const arg = (n, d = null) => {
@@ -39,6 +44,9 @@ if (!/^\d+\.\d+\.\d+$/.test(version)) fail('--version لازم يكون x.y.z (�
 if (!Number.isInteger(build) || build <= 0) fail('--build لازم يكون رقم صحيح (versionCode)');
 if (!apk || !existsSync(apk)) fail('--apk مش موجود: ' + apk);
 if (!existsSync(site)) fail('مجلد الموقع مش موجود: ' + site);
+
+// حارس صفحة الأدمن: مينفعش ننشر نسخة من غير أدوات البرو (حصلت مرتين، آخرها build 48).
+if (!(await runCheck({ site }))) fail('صفحة الأدمن في مجلد الموقع ناقصة أدوات برو — وقفنا قبل النشر.');
 
 const vfile = join(site, 'version.json');
 let prev = null;
@@ -92,5 +100,6 @@ if (arg('verify')) {
   const hash = createHash('sha256').update(Buffer.from(await res.arrayBuffer())).digest('hex');
   if (hash !== sha256) fail('sha256 للملف اللي على الموقع مش زي اللي عندنا. المانيفست بيشاور على ملف تاني.');
   console.log(`✔ اتأكدت: الموقع بيعلن ${version} (build ${build}) والملف اللي عليه هو نفسه (${(size / 1048576).toFixed(1)} ميجا، نفس الـsha256)`);
+  if (!(await runCheck({ url: base }))) fail('صفحة الأدمن على الموقع الحقيقي ناقصة أدوات برو.');
 }
 console.log('الخطوة اللي بعدها: wrangler pages deploy ' + site + ' --project-name rafiq-alhadid --branch main');
