@@ -1491,6 +1491,9 @@ class Store extends ChangeNotifier {
   // ---------------- motivation ----------------
   String cheerText = '';
   bool cheerBig = false;
+  // Which exercise card is open on the Today screen (index into cur['ex']).
+  // Transient on purpose: never persisted, the same as OPENEX on the website.
+  int? openEx;
   int qi = 0;
   Timer? _cheerTimer;
   Map<String, dynamic> site = {};

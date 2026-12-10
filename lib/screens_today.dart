@@ -6,6 +6,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:url_launcher/url_launcher.dart';
 
 import 'data.dart';
+import 'ex_thumbs.dart';
 import 'figure.dart';
 import 'store.dart';
 import 'theme.dart';
@@ -38,7 +39,7 @@ String dateStr(String kind, [int? ms]) {
   }
 }
 
-Widget boldMarks(String s, Color c, {double size = 14}) {
+Widget boldMarks(String s, Color c, {double size = 14, int? maxLines}) {
   final spans = <TextSpan>[];
   var bold = false;
   final buf = StringBuffer();
@@ -63,7 +64,12 @@ Widget boldMarks(String s, Color c, {double size = 14}) {
     }
   }
   flush();
-  return RichText(text: TextSpan(children: spans), textDirection: Lang.en ? TextDirection.ltr : TextDirection.rtl);
+  return RichText(
+    text: TextSpan(children: spans),
+    textDirection: Lang.en ? TextDirection.ltr : TextDirection.rtl,
+    maxLines: maxLines,
+    overflow: maxLines == null ? TextOverflow.clip : TextOverflow.ellipsis,
+  );
 }
 
 class Divider1 extends StatelessWidget {
@@ -340,6 +346,7 @@ class _TodayTabState extends State<TodayTab> {
     final col = PCol[i % 4];
     final sets = st.setsOf(e);
     final all = sets.isNotEmpty && sets.every((s) => (s['d'] as num?)?.toInt() == 1);
+    final open = st.openEx == i;
 
     return Padding(
       padding: const EdgeInsets.only(left: PAD, right: PAD, bottom: 12),
@@ -347,7 +354,11 @@ class _TodayTabState extends State<TodayTab> {
         color: col,
         faded: all,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => st.openEx = open ? null : i),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+            _exThumb(context, k, alt),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 TC(st.arOf(k, alt), size: 18, w: FontWeight.w800),
@@ -358,8 +369,16 @@ class _TodayTabState extends State<TodayTab> {
               ]),
             ),
             TC('${fmt(sets.length.toDouble())} × ${fmt(rg[0].toDouble())}–${fmt(rg[1].toDouble())}${ee.t == 'k' ? ' ث' : ''}', size: 16, w: FontWeight.w800),
-          ]),
-          Padding(
+            const SizedBox(width: 6),
+            AnimatedRotation(
+              turns: open ? 0.5 : 0,
+              duration: const Duration(milliseconds: 180),
+              child: Icon(Icons.keyboard_arrow_down_rounded, size: 22, color: p.mute),
+            ),
+            ]),
+          ),
+          if (open)
+            Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
@@ -378,8 +397,9 @@ class _TodayTabState extends State<TodayTab> {
             margin: const EdgeInsets.only(top: 6, bottom: 2),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
             decoration: BoxDecoration(color: p.panel, borderRadius: BorderRadius.circular(8)),
-            child: boldMarks(g.m, col),
+            child: boldMarks(g.m, col, maxLines: open ? null : 2),
           ),
+          if (open) ...[
           Padding(
             padding: const EdgeInsets.only(top: 4, bottom: 8),
             child: T(
@@ -479,7 +499,29 @@ class _TodayTabState extends State<TodayTab> {
               ),
             ]),
           ),
+          ],
         ]),
+      ),
+    );
+  }
+
+  // The exercise illustration the site shows on its cards: a white 52x52 tile
+  // with the clip thumbnail, and the book icon when there is no clip for the
+  // exercise. Tapping it opens "how to play" without collapsing the card.
+  Widget _exThumb(BuildContext context, String k, int alt) {
+    final th = exThumb(widget.st.nameOf(k, alt));
+    return GestureDetector(
+      onTap: () => setState(() => how = k),
+      child: Container(
+        width: 52,
+        height: 52,
+        margin: const EdgeInsetsDirectional.only(end: 12),
+        decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
+        clipBehavior: Clip.antiAlias,
+        alignment: Alignment.center,
+        child: th == null
+            ? const Icon(Icons.menu_book_rounded, size: 24, color: Color(0xFF141518))
+            : Image.asset(th, width: 52, height: 52, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
       ),
     );
   }
@@ -744,7 +786,7 @@ class _HowSheetState extends State<HowSheet> {
                       height: 44,
                       decoration: BoxDecoration(shape: BoxShape.circle, color: p.panel),
                       alignment: Alignment.center,
-                      child: const T('×', size: 22),
+                      child: Icon(Icons.close_rounded, size: 22, color: p.ink),
                     ),
                   ),
                 ]),

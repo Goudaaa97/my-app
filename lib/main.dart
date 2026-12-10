@@ -257,7 +257,7 @@ class _RootState extends State<Root> {
                       height: 40,
                       decoration: BoxDecoration(shape: BoxShape.circle, color: p.panel),
                       alignment: Alignment.center,
-                      child: const T('×', size: 20),
+                      child: Icon(Icons.close_rounded, size: 20, color: p.ink),
                     ),
                   ),
                 ]),
