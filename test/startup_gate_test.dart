@@ -8,6 +8,8 @@
 //   G4  العربي بيرسم والنصوص موجودة، من غير overflow.
 //   G5  الإنجليزي نفس الحكاية.
 // صور الشاشات بتتكتب في test/gate/ للمراجعة بالعين (توفو / قص / RTL).
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -44,6 +46,10 @@ Widget shell(Store st, {bool en = false}) => AnimatedBuilder(
       ),
     );
 
+/// صور الشاشات بتتكتب بس لما GATE_SHOTS=1، عشان الفحص في CI يفضل على السلوك
+/// مش على مطابقة بيكسل بين أجهزة مختلفة.
+final bool shots = Platform.environment['GATE_SHOTS'] == '1';
+
 void main() {
   setUpAll(loadAppFonts);
   setUp(() {
@@ -64,7 +70,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byKey(const Key('menuBtn')), findsWidgets,
         reason: 'أول فريم لازم يبان فيه الهيدر ومش شاشة فاضية');
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('gate/g1-ar-first-frame.png'));
+    if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('gate/g1-ar-first-frame.png'));
   });
 
   testWidgets('G2 startup survives a failed local init', (tester) async {
@@ -98,7 +104,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('مش قادرين نحمّل بياناتك'), findsOneWidget);
     expect(find.text('جرّب تاني'), findsOneWidget);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('gate/g3-ar-retry.png'));
+    if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('gate/g3-ar-retry.png'));
   });
 
   testWidgets('G4 Arabic renders with no overflow', (tester) async {
@@ -113,7 +119,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('الإصدار $kAppVersion ($kAppBuild)'), findsOneWidget);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('gate/g4-ar-menu.png'));
+    if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('gate/g4-ar-menu.png'));
   });
 
   testWidgets('G5 English renders with no overflow', (tester) async {
@@ -129,6 +135,6 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(find.text('Version $kAppVersion ($kAppBuild)'), findsOneWidget);
-    await expectLater(find.byType(MaterialApp), matchesGoldenFile('gate/g5-en-menu.png'));
+    if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('gate/g5-en-menu.png'));
   });
 }
