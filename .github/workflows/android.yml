@@ -90,10 +90,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the release APK
-        uses: actions/download-artifact@v4
+      # الـAPK اللي بينزل للسيرفر arm64 بس، وإيموليتور GitHub على x86_64،
+      # فمينفعش يتثبت عليه. بنبني نسخة x86_64 من نفس الكوميت للفحص: نفس الكود
+      # ونفس موارد أندرويد، والـAPK المنشور نفسه بيتفحص في الـbuild job.
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
         with:
-          name: rafiq-elhadid-release-apk
+          flutter-version: '3.50.2'
+          channel: stable
+          cache: true
+
+      - name: flutter pub get
+        run: flutter pub get
+
+      - name: Build x86_64 APK for the emulator
+        run: flutter build apk --release --target-platform android-x64
 
       # إيموليتور أندرويد على runner محتاج KVM.
       - name: Enable KVM
@@ -116,7 +127,7 @@ jobs:
           arch: x86_64
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
-          script: bash tool/emulator_smoke.sh app-release.apk
+          script: bash tool/emulator_smoke.sh build/app/outputs/flutter-apk/app-release.apk
 
       - name: Upload emulator screenshots
         if: always()
