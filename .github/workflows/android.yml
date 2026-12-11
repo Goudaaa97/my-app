@@ -82,3 +82,46 @@ jobs:
           name: rafiq-elhadid-release-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+  emulator:
+    name: Emulator first-frame smoke test
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: rafiq-elhadid-release-apk
+
+      # إيموليتور أندرويد على runner محتاج KVM.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Pillow for the screen check
+        run: python3 -m pip install --quiet pillow
+
+      # الفحص اللي بيمسك الشاشة السودا: تثبيت الـAPK وفتحه على جهاز نضيف،
+      # أول فريم حقيقي لازم يظهر في وقت معقول، والعملية تفضل عايشة، والشاشة
+      # مش لون واحد. وبيعيد نفس الحاجة من غير نت.
+      - name: Boot emulator and smoke test the release APK
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash tool/emulator_smoke.sh app-release.apk
+
+      - name: Upload emulator screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: emulator-screens
+          path: /tmp/emu-shots
+          if-no-files-found: warn
