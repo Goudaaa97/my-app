@@ -18,7 +18,8 @@ import 'theme.dart';
 // ---------- extras prefs (mirrors the Kotlin "rafiq_extras" file) ----------
 class X {
   static SharedPreferences? _sp;
-  static Future<SharedPreferences> get sp async => _sp ??= await SharedPreferences.getInstance();
+  static Future<SharedPreferences> get sp async =>
+      _sp ??= await SharedPreferences.getInstance().timeout(const Duration(seconds: 8));
   static String? _get(String k) => _sp?.getString(k);
   static bool flag(String k, bool d) {
     final v = _get('x_$k');
@@ -32,6 +33,8 @@ class X {
   }
 
   static Future<void> setInt(String k, int v) async => (await sp).setString('x_$k', v.toString());
+  static Future<void> setStr(String k, String v) async => (await sp).setString('x_$k', v);
+  static String? str(String k) => _get('x_$k');
 }
 
 // ---------- daily reminder ----------

@@ -16,20 +16,36 @@ import 'push.dart';
 import 'store.dart';
 import 'theme.dart';
 import 'update.dart';
+import 'version.dart';
 
-Future<void> main() async {
-  WidgetsFlutterBinding.ensureInitialized();
-  await X.sp; // extras prefs (reminder/rest/cheer/fingerprint) must be readable first
-  final st = Store();
-  // قبل أول فريم: حاجات محلية بس (بريفز + ملفات مدمجة). مفيش شبكة ومفيش إضافات،
-  // عشان أي تعليق فيها ما يمنعش الشاشة إنها تظهر خالص.
-  await st.init();
-  await st.loadSite();
-  wireEffects(st);
-  st.beginBoot();
-  runApp(RafiqApp(st));
-  // وكل اللي بياخد وقت (الشبكة، الإشعارات، Firebase) بعد أول فريم.
-  unawaited(bootAfterFrame(st));
+void main() {
+  // أي خطأ في الفتح بيتسجل وبيتعرض بدل ما التطبيق يفضل شاشة سودا من غير رسالة.
+  runZonedGuarded(() async {
+    FlutterError.onError = (FlutterErrorDetails d) {
+      FlutterError.presentError(d);
+      debugPrint('flutter error: ${d.exception}');
+    };
+    WidgetsFlutterBinding.ensureInitialized();
+    // قبل أول فريم: بريفز وملفات مدمجة بس، وكل واحدة ليها سقف زمني ومحاولة
+    // إنقاذ، عشان أي تعليق أو خطأ ما يمنعش الشاشة إنها تظهر خالص.
+    try {
+      await X.sp.timeout(const Duration(seconds: 8));
+    } catch (e) {
+      debugPrint('boot prefs: $e');
+    }
+    final st = Store();
+    try {
+      await st.init().timeout(const Duration(seconds: 8));
+      await st.loadSite().timeout(const Duration(seconds: 8));
+    } catch (e) {
+      debugPrint('boot local: $e');
+    }
+    wireEffects(st);
+    st.beginBoot();
+    runApp(RafiqApp(st));
+    // وكل اللي بياخد وقت (الشبكة، الإشعارات، Firebase) بعد أول فريم.
+    unawaited(bootAfterFrame(st));
+  }, (e, s) => debugPrint('uncaught: $e\n$s'));
 }
 
 /// الخطوات اللي بتعتمد على الشبكة أو على إضافات (Firebase/الإشعارات)، بعد أول فريم.
@@ -42,15 +58,25 @@ Future<void> bootAfterFrame(Store st) async {
   unawaited(_bootStep(Reminder.schedule, 'reminder.schedule'));
   unawaited(_bootStep(Push.init, 'push.init'));
   await _bootStep(st.bootAccount, 'account');
+  try {
+    await X.setStr('boot_step', 'done');
+  } catch (_) {}
   if (st.signedIn) Push.sync();
 }
 
 /// سقف زمني + ابتلاع للخطأ لأي خطوة في الفتح.
 Future<void> _bootStep(Future<void> Function() step, String tag) async {
+  // أثر محفوظ في البريفز: لو الشاشة علّقت، آخر خطوة وصلها التطبيق بتتقرا بعد كده.
+  try {
+    await X.setStr('boot_step', tag);
+  } catch (_) {}
   try {
     await step().timeout(const Duration(seconds: 20));
   } catch (e) {
     debugPrint('boot $tag: $e');
+    try {
+      await X.setStr('boot_fail', '$tag: $e');
+    } catch (_) {}
   }
 }
 
@@ -249,7 +275,17 @@ class _RootState extends State<Root> {
                 child: Row(children: [
                   const Logo(size: 34),
                   const SizedBox(width: 10),
-                  Expanded(child: TC('رفيق الحديد', size: 20, w: FontWeight.w800)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TC('رفيق الحديد', size: 20, w: FontWeight.w800),
+                        T('${Lang.en ? 'Version' : 'الإصدار'} $kAppVersion ($kAppBuild)',
+                            size: 11, c: p.mute),
+                      ],
+                    ),
+                  ),
                   GestureDetector(
                     onTap: () => setState(() => menu = false),
                     child: Container(

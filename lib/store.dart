@@ -148,7 +148,7 @@ class Store extends ChangeNotifier {
       };
 
   Future<void> init() async {
-    sp = await SharedPreferences.getInstance();
+    sp = await SharedPreferences.getInstance().timeout(const Duration(seconds: 8));
     Lang.en = (sp.getString('lang') ?? 'ar') == 'en';
     Api.access = sp.getString('access');
     Api.refresh = sp.getString('refresh');
@@ -168,8 +168,12 @@ class Store extends ChangeNotifier {
       final f = jsonDecode(sp.getString('food') ?? '{}') as Map<String, dynamic>;
       f.forEach((k, v) => food[k] = v as List);
     } catch (_) {}
-    syncSex();
-    ensureJobGym(P);
+    try {
+      syncSex();
+      ensureJobGym(P);
+    } catch (e) {
+      debugPrint('init profile: $e');
+    }
     themeMode = sp.getString('theme') ?? 'dark';
     sendHealthToCoach = sp.getBool(kHealthConsentKey) ?? kHealthSendDefault;
     signedIn = Api.access != null && Api.refresh != null;
