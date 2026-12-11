@@ -56,6 +56,11 @@ jobs:
       - name: flutter test
         run: flutter test
 
+      # بوابة الإصدار: أرقام النسخة في pubspec وversion.dart لازم يتطابقوا،
+      # وشاشات الفتح واللغتين بيتفحصوا في test/startup_gate_test.dart (جوه flutter test).
+      - name: release gate (version parity)
+        run: node tool/release_gate.mjs --local
+
       # One APK, arm64 only, no --split-per-abi: splitting rewrites versionCode
       # to 1000 * abi and the update would no longer line up with v0.11 (11).
       - name: Build release APK
